@@ -105,6 +105,13 @@ export function sanitizeProgress(raw: unknown): Progress | null {
       });
     }
   }
+  if (isObj(raw.cards)) {
+    for (const [id, v] of Object.entries(raw.cards)) {
+      if (isObj(v) && typeof v.box === 'number' && isValidDateStr(v.due)) {
+        base.cards[id] = { box: Math.max(0, Math.min(RULES.cardIntervals.length, Math.floor(v.box))), due: v.due, seen: typeof v.seen === 'number' ? v.seen : 0 };
+      }
+    }
+  }
   if (isObj(raw.days)) {
     for (const [d, v] of Object.entries(raw.days)) {
       if (isValidDateStr(d) && isObj(v) && typeof v.answered === 'number' && typeof v.correct === 'number') {

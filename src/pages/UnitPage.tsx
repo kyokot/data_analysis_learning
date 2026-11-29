@@ -206,6 +206,12 @@ export function UnitPage({ id }: { id: string }) {
                 {f.note ? <Rich text={f.note} className="small" /> : null}
               </div>
             ))}
+            {course.decks.get(id)?.length ? (
+              <p className="small">
+                <Link to={{ name: 'cards', id }}>この単元の暗記カード（{course.decks.get(id)!.length}枚）</Link>
+                <span className="muted">　読む時間がないときは、カードで要点を覚える</span>
+              </p>
+            ) : null}
             <details>
               <summary>最初の問いの解き方を見る</summary>
               <ol className="steps-ol">

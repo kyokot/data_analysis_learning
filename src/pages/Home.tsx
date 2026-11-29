@@ -5,6 +5,7 @@ import { unitProgress } from '../engine/model.ts';
 import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Step } from '../engine/planner.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
 import { hours, rng } from '../ui/common.tsx';
+import { cardCounts, startedUnitIds } from '../engine/cards.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link, type Route } from '../ui/router.tsx';
 
@@ -132,6 +133,8 @@ export function Home() {
         </Link>
       </section>
 
+      <CardsNudge />
+
       {rest.length > 0 ? (
         <section className="card stack" aria-labelledby="after-step">
           <h2 className="section-title" id="after-step">
@@ -183,5 +186,26 @@ export function Home() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** スキマ時間の暗記カードへの入口 */
+function CardsNudge() {
+  const p = useProgress();
+  const today = useToday();
+  const c = cardCounts(course, p, startedUnitIds(course, p), today);
+  if (c.total === 0) return null;
+  const n = c.due + Math.min(c.fresh, 8);
+  return (
+    <Link to={{ name: 'cards' }} className="card row row--between" style={{ textDecoration: 'none', color: 'inherit' }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <p className="eyebrow">スキマ時間に</p>
+        <p style={{ fontWeight: 700 }}>暗記カード{n > 0 ? `（今日 ${n}枚）` : ''}</p>
+        <p className="small muted">読む時間がないときは、カードをめくるか流し見で。</p>
+      </div>
+      <span className="btn" style={{ minHeight: 40, padding: '6px 14px' }}>
+        めくる
+      </span>
+    </Link>
   );
 }

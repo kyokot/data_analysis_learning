@@ -2,7 +2,7 @@
  * 学習の進み具合（端末に保存する状態）の型と、教材データを引くための索引。
  * エンジンは React にも localStorage にも依存しない純粋な関数だけで書く。
  */
-import type { Curriculum, Grade, Question, ResourceCatalog, Unit, UnitContent } from '../content/types.ts';
+import type { Card, CardDeck, Curriculum, Grade, Question, ResourceCatalog, Unit, UnitContent } from '../content/types.ts';
 import { GEN_PREFIX, makeQuestion, parseVariantId, type QuestionGenerator } from '../generators/types.ts';
 import type { DateStr } from './dates.ts';
 
@@ -21,9 +21,19 @@ export interface Course {
   generatorsByUnit: Map<string, QuestionGenerator[]>;
   /** 固定の問題 id → その問題の代わりに出せる類題ジェネレーター */
   replacedBy: Map<string, QuestionGenerator[]>;
+  /** 単元 id → 暗記カード（学習順） */
+  decks: Map<string, Card[]>;
+  /** カード id → カードと単元 */
+  cards: Map<string, { card: Card; unitId: string }>;
 }
 
-export function buildCourse(curriculum: Curriculum, contents: UnitContent[], resources: ResourceCatalog, gens: QuestionGenerator[] = []): Course {
+export function buildCourse(
+  curriculum: Curriculum,
+  contents: UnitContent[],
+  resources: ResourceCatalog,
+  gens: QuestionGenerator[] = [],
+  cardDecks: CardDeck[] = [],
+): Course {
   const units = new Map(curriculum.units.map((u) => [u.id, u]));
   const content = new Map<string, UnitContent>();
   const questions = new Map<string, { question: Question; unitId: string }>();
@@ -43,7 +53,14 @@ export function buildCourse(curriculum: Curriculum, contents: UnitContent[], res
       if (questions.has(r)) replacedBy.set(r, [...(replacedBy.get(r) ?? []), g]);
     }
   }
-  return { curriculum, units, content, questions, resources, generators, generatorsByUnit, replacedBy };
+  const decks = new Map<string, Card[]>();
+  const cards = new Map<string, { card: Card; unitId: string }>();
+  for (const d of cardDecks) {
+    if (!units.has(d.unitId)) continue;
+    decks.set(d.unitId, d.cards);
+    for (const c of d.cards) cards.set(c.id, { card: c, unitId: d.unitId });
+  }
+  return { curriculum, units, content, questions, resources, generators, generatorsByUnit, replacedBy, decks, cards };
 }
 
 const variantCache = new Map<string, { question: Question; unitId: string } | null>();
@@ -181,6 +198,14 @@ export interface ExternalScore {
   percent: number;
 }
 
+/** 暗記カード 1 枚の覚え具合。box 0 = まだ覚えていない、1〜5 = 覚えた回数に応じた箱 */
+export interface CardState {
+  box: number;
+  /** 次に出す日 */
+  due: DateStr;
+  seen: number;
+}
+
 export interface Progress {
   version: 1;
   createdOn: DateStr;
@@ -192,6 +217,8 @@ export interface Progress {
   external: ExternalScore[];
   /** 外部教材を開いて離れた記録（戻ってきたときに声をかける） */
   away?: { unitId: string; linkId: string; at: number };
+  /** 暗記カードの覚え具合（カード id → 状態） */
+  cards: Record<string, CardState>;
   /** 日ごとの解答数（学習の記録） */
   days: Record<DateStr, { answered: number; correct: number }>;
   lastBackupOn?: DateStr;
@@ -206,6 +233,7 @@ export function emptyProgress(today: DateStr): Progress {
     questions: {},
     mocks: [],
     external: [],
+    cards: {},
     days: {},
   };
 }
@@ -236,4 +264,9 @@ export const RULES = {
   /** おさらい 1 単元あたりの問題数と、1 回の復習で扱う単元数の上限 */
   maintainSize: 2,
   maintainUnitsCap: 2,
+  /** 暗記カード: 「覚えた」の回数（箱）ごとの次に出すまでの日数。箱 0 は同じ日にもう一度 */
+  cardIntervals: [1, 3, 7, 16, 35],
+  /** 暗記カード: 1 回のセッションの枚数と、そのうち新しいカードの上限 */
+  cardSessionSize: 15,
+  cardNewPerSession: 8,
 } as const;

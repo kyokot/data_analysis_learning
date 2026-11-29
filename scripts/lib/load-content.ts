@@ -23,8 +23,16 @@ export function loadBundle(issues: Issue[] = []): ContentBundle {
     const data = readJson(join(dir, f), issues);
     if (data !== null) units[f.replace(/\.json$/, '')] = data;
   }
+  const cards: Record<string, unknown> = {};
+  const cdir = join(contentRoot, 'cards');
+  for (const f of existsSync(cdir) ? readdirSync(cdir).sort() : []) {
+    if (!f.endsWith('.json')) continue;
+    const data = readJson(join(cdir, f), issues);
+    if (data !== null) cards[f.replace(/\.json$/, '')] = data;
+  }
   const resourcesPath = join(contentRoot, 'resources.json');
   return {
+    cards,
     curriculum: readJson(join(contentRoot, 'curriculum.json'), issues),
     resources: existsSync(resourcesPath) ? readJson(resourcesPath, issues) : { providers: [], links: [] },
     units,

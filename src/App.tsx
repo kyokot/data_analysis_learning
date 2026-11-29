@@ -10,6 +10,7 @@ import { ProgressPage } from './pages/ProgressPage.tsx';
 import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
 import { ScopePage } from './pages/ScopePage.tsx';
+import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { getProgress, update, useProgress } from './store/store.ts';
@@ -20,6 +21,7 @@ import { Link, navigate, useRoute, type Route } from './ui/router.tsx';
 const ICONS: Record<string, ReactNode> = {
   home: <path d="M12 3v18M12 5h7l-2 3 2 3h-7M12 12H6l-2 2.5L6 17h6" />,
   route: <path d="M6 20a2 2 0 100-4 2 2 0 000 4zm12-12a2 2 0 100-4 2 2 0 000 4zM6 16V9a3 3 0 013-3h7M18 8v7a3 3 0 01-3 3H8" />,
+  cards: <path d="M8 5h11a1 1 0 011 1v11a1 1 0 01-1 1H8a1 1 0 01-1-1V6a1 1 0 011-1zM4 8v11a1 1 0 001 1h11M10.5 11.5h6M10.5 14h4" />,
   mock: <path d="M9 4h6v3H9zM7 5.5H5.5v15h13v-15H17M9 12l2 2 4-4M9 17h6" />,
   progress: <path d="M5 20V11M12 20V5M19 20v-6M3 20h18" />,
   library: <path d="M5 4h5v16H5zM10 4h4v16h-4zM15.5 6.5l3.5-1 3 13.5-3.5 1z" />,
@@ -28,13 +30,14 @@ const ICONS: Record<string, ReactNode> = {
 const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] = [
   { key: 'home', label: '今日', to: { name: 'home' }, match: ['home', 'review'] },
   { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill'] },
+  { key: 'cards', label: 'カード', to: { name: 'cards' }, match: ['cards', 'flash'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
   { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope'] },
 ];
 
 /** 問題を解いている間は、ナビを隠して集中できるようにする */
-const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'mockrun'];
+const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'mockrun', 'flash'];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -70,6 +73,10 @@ function Page({ route }: { route: Route }) {
       return <FiguresPage />;
     case 'scope':
       return <ScopePage />;
+    case 'cards':
+      return <CardsHub unitId={route.id} />;
+    case 'flash':
+      return <FlashRun />;
   }
 }
 
@@ -170,7 +177,7 @@ export function App() {
             </nav>
           ) : null}
           {focus ? (
-            <Link to={route.name === 'mockrun' ? { name: 'mock' } : { name: 'home' }} className="small" style={{ marginLeft: 'auto' }}>
+            <Link to={route.name === 'mockrun' ? { name: 'mock' } : route.name === 'flash' ? { name: 'cards' } : { name: 'home' }} className="small" style={{ marginLeft: 'auto' }}>
               {route.name === 'mockrun' ? '中断して戻る' : 'やめる'}
             </Link>
           ) : null}

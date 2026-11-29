@@ -20,14 +20,16 @@ export type Route =
   | { name: 'data' }
   | { name: 'about' }
   | { name: 'scope' }
+  | { name: 'cards'; id?: string }
+  | { name: 'flash' }
   | { name: 'figures' };
 
-const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope'] as const;
+const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope', 'cards', 'flash'] as const;
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if ((SIMPLE as readonly string[]).includes(h)) return { name: h } as Route;
-  const m = /^(unit|check|drill|result)-([a-z0-9-]+)$/.exec(h);
+  const m = /^(unit|check|drill|result|cards)-([a-z0-9-]+)$/.exec(h);
   if (m) return { name: m[1], id: m[2] } as Route;
   return { name: 'home' };
 }

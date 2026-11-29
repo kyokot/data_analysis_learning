@@ -6,8 +6,8 @@
 import katex from 'katex';
 import type { z } from 'zod';
 import { extractMath, RichTextError } from './richtext.ts';
-import { curriculumSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
-import type { Curriculum, Figure, ResourceCatalog, SingleFigure, UnitContent } from './types.ts';
+import { cardDeckSchema, curriculumSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
+import type { CardDeck, Curriculum, Figure, ResourceCatalog, SingleFigure, UnitContent } from './types.ts';
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -266,6 +266,39 @@ export function validateUnitContent(
   return { content, issues };
 }
 
+/* ---------- 暗記カード ---------- */
+
+/** 1 単元あたりのカードの枚数 */
+export const CARD_RULES = { min: 6, max: 24 };
+
+export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: Curriculum): { deck: CardDeck | null; issues: Issue[] } {
+  const file = `cards/${fileUnitId}.json`;
+  const parsed = cardDeckSchema.safeParse(raw);
+  if (!parsed.success) return { deck: null, issues: zodIssues(file, parsed.error) };
+  const deck = parsed.data as CardDeck;
+  const issues: Issue[] = [];
+  const err = (where: string, message: string) => issues.push({ level: 'error', where: `${file} › ${where}`, message });
+  if (!curriculum.units.some((u) => u.id === fileUnitId)) err('unitId', `curriculum.json に無い単元です: ${fileUnitId}`);
+  if (deck.unitId !== fileUnitId) err('unitId', `ファイル名（${fileUnitId}）と unitId（${deck.unitId}）が一致しません`);
+  if (deck.cards.length < CARD_RULES.min) err('cards', `カードは ${CARD_RULES.min} 枚以上にしてください（現在 ${deck.cards.length}）`);
+  const fronts = new Set<string>();
+  deck.cards.forEach((c, i) => {
+    const w = c.id || `cards[${i}]`;
+    const expected = `${fileUnitId}-c${String(i + 1).padStart(2, '0')}`;
+    if (c.id !== expected) err(w, `id は並び順に ${expected} としてください`);
+    if (fronts.has(c.front)) err(w, '同じ表のカードがあります');
+    fronts.add(c.front);
+    checkRich(`${file} › ${w}.front`, c.front, issues);
+    checkRich(`${file} › ${w}.back`, c.back, issues);
+    if (c.front.includes('$') && !c.sayFront) err(w, '表に数式があるときは sayFront（読み上げ用の文）が必要です');
+    if (c.back.includes('$') && !c.sayBack) err(w, '裏に数式があるときは sayBack（読み上げ用の文）が必要です');
+    for (const [k, v] of [['sayFront', c.sayFront], ['sayBack', c.sayBack]] as const) {
+      if (v && /[$\\{}^_]/.test(v)) err(w, `${k} には数式の記号を使わず、読み上げる言葉で書いてください`);
+    }
+  });
+  return { deck, issues };
+}
+
 /* ---------- 外部教材 ---------- */
 
 export function validateResources(
@@ -321,6 +354,8 @@ export interface ContentBundle {
   resources: unknown;
   /** 単元 id（ファイル名）→ JSON */
   units: Record<string, unknown>;
+  /** 単元 id（ファイル名）→ 暗記カードの JSON */
+  cards?: Record<string, unknown>;
 }
 
 export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolean; only?: string[] } = {}): Issue[] {
@@ -334,7 +369,14 @@ export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolea
     all.push(...r.issues);
     if (r.content) loaded.set(id, r.content);
   }
+  for (const [id, raw] of Object.entries(bundle.cards ?? {})) {
+    if (opts.only && !opts.only.includes(id)) continue;
+    all.push(...validateCardDeck(id, raw, curriculum).issues);
+  }
   if (opts.only) return all;
+  for (const u of curriculum.units) {
+    if (!(u.id in (bundle.cards ?? {}))) all.push({ level: 'warning', where: `cards/${u.id}.json`, message: '暗記カードがありません' });
+  }
 
   for (const u of curriculum.units) {
     if (!(u.id in bundle.units)) {

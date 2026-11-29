@@ -6,15 +6,17 @@ import scopeJson from '../../content/scope.json';
 import verificationJson from '../../content/verification.json';
 import { buildCourse } from '../engine/model.ts';
 import { allGenerators } from '../generators/index.ts';
-import type { Curriculum, ResourceCatalog, UnitContent } from './types.ts';
+import type { CardDeck, Curriculum, ResourceCatalog, UnitContent } from './types.ts';
 
 const modules = import.meta.glob<UnitContent>('../../content/units/*.json', { eager: true, import: 'default' });
+const cardModules = import.meta.glob<CardDeck>('../../content/cards/*.json', { eager: true, import: 'default' });
 
 export const course = buildCourse(
   curriculumJson as unknown as Curriculum,
   Object.values(modules),
   resourcesJson as unknown as ResourceCatalog,
   allGenerators,
+  Object.values(cardModules),
 );
 
 export interface ExamGuide {

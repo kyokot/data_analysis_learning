@@ -228,6 +228,22 @@ export const unitContentSchema = z.strictObject({
   questions: z.array(question).min(1),
 });
 
+/* ---------- 暗記カード ---------- */
+
+const card = z.strictObject({
+  id: text,
+  kind: z.enum(['term', 'formula', 'rule', 'pitfall']),
+  front: text.max(80),
+  back: text.max(260),
+  sayFront: text.max(160).optional(),
+  sayBack: text.max(400).optional(),
+});
+
+export const cardDeckSchema = z.strictObject({
+  unitId: text,
+  cards: z.array(card).min(1).max(24),
+});
+
 /* ---------- 外部教材 ---------- */
 
 const provider = z.strictObject({

@@ -56,6 +56,7 @@ export const addGen: QuestionGenerator = {
 
 /** 補習 1・4級 2・3級 2 の小さなコース（withGenerators で a1 に類題を付ける） */
 export function fixtureCourse(opts: { withGenerators?: boolean } = {}): Course {
+  const deck = (unitId: string, n: number) => ({ unitId, cards: Array.from({ length: n }, (_, i) => ({ id: `${unitId}-c${String(i + 1).padStart(2, '0')}`, kind: 'term' as const, front: `${unitId} ${i}`, back: 'back' })) });
   const curriculum: Curriculum = {
     domains: [
       { id: 'math', title: '数学' },
@@ -87,5 +88,5 @@ export function fixtureCourse(opts: { withGenerators?: boolean } = {}): Course {
     { unitId: 'b1', lesson, questions: questions('b1', 3, 8, 4) },
     { unitId: 'b2', lesson, questions: questions('b2', 3, 8, 4) },
   ];
-  return buildCourse(curriculum, contents, { providers: [], links: [] }, opts.withGenerators ? [addGen] : []);
+  return buildCourse(curriculum, contents, { providers: [], links: [] }, opts.withGenerators ? [addGen] : [], [deck('a1', 6), deck('a2', 6), deck('b1', 12)]);
 }

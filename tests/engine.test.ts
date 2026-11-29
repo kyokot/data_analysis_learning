@@ -16,6 +16,7 @@ import { seededRng } from '../src/engine/rng.ts';
 import { buildMock, buildReview, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
 import { exportBackup, importBackup, sanitizeProgress } from '../src/store/storage.ts';
 import { fixtureCourse } from './fixture.ts';
+import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds } from '../src/engine/cards.ts';
 import { completeMaintenance } from '../src/engine/progress.ts';
 import { isVariant, lookup, statKey } from '../src/engine/model.ts';
 import { makeQuestion } from '../src/generators/types.ts';
@@ -368,5 +369,60 @@ describe('定着後のおさらい', () => {
     const old = { ...p, units: { ...p.units, a1: rest } };
     const restored = sanitizeProgress(JSON.parse(JSON.stringify(old)));
     expect(restored!.units.a1!.maintain).toEqual({ stage: 0, due: addDays(p.units.a1!.masteredOn!, 14) });
+  });
+});
+
+describe('暗記カード', () => {
+  const course = fixtureCourse();
+  it('今日のカードは、学習を始めた単元から（まだ無ければ最初の単元から）', () => {
+    expect(startedUnitIds(course, start())).toEqual(['a1']);
+    const p = takeCheck(course, start(), 'a1', D0, 3).progress; // a1 を学習中に
+    const p2 = { ...p, units: { ...p.units, b1: { status: 'learning' as const, attempts: 0, visited: [] } } };
+    expect(startedUnitIds(course, p2)).toEqual(['a1', 'b1']);
+    const session = buildCardSession(course, p2, D0, { kind: 'today' }, rng());
+    expect(session).toHaveLength(RULES.cardNewPerSession); // 新しいカードは上限まで
+    expect(session.every((c) => c.id.startsWith('a1') || c.id.startsWith('b1'))).toBe(true);
+  });
+  it('覚えたカードは 1→3→7 日後に、もう一度のカードは同じ日に出る', () => {
+    let p = start();
+    p = gradeCard(p, 'a1-c01', true, D0);
+    expect(p.cards['a1-c01']).toEqual({ box: 1, due: addDays(D0, 1), seen: 1 });
+    p = gradeCard(p, 'a1-c01', true, addDays(D0, 1));
+    expect(p.cards['a1-c01']).toEqual({ box: 2, due: addDays(D0, 4), seen: 2 });
+    p = gradeCard(p, 'a1-c01', false, addDays(D0, 4));
+    expect(p.cards['a1-c01']).toEqual({ box: 0, due: addDays(D0, 4), seen: 3 });
+    // 箱は最大 5 まで
+    for (let i = 0; i < 8; i++) p = gradeCard(p, 'a1-c02', true, D0);
+    expect(p.cards['a1-c02']!.box).toBe(RULES.cardIntervals.length);
+  });
+  it('出す日のカードを先に、まだ先のカードは今日のカードに入れない', () => {
+    let p = start();
+    p = gradeCard(p, 'a1-c01', true, D0); // 明日
+    p = gradeCard(p, 'a1-c02', false, D0); // 今日
+    const today = buildCardSession(course, p, D0, { kind: 'today' }, rng()).map((c) => c.id);
+    expect(today[0]).toBe('a1-c02');
+    expect(today).not.toContain('a1-c01');
+    const tomorrow = buildCardSession(course, p, addDays(D0, 1), { kind: 'today' }, rng()).map((c) => c.id);
+    expect(tomorrow.slice(0, 2).sort()).toEqual(['a1-c01', 'a1-c02']);
+    expect(cardCounts(course, p, ['a1'], addDays(D0, 1))).toMatchObject({ total: 6, due: 2, fresh: 4 });
+  });
+  it('単元を選んだときは、まだ先のカードも含めて全部めくれる', () => {
+    let p = start();
+    for (const c of course.decks.get('b1')!) p = gradeCard(p, c.id, true, D0);
+    expect(buildCardSession(course, p, D0, { kind: 'today' }, rng())).toHaveLength(6); // b1 は始めていないので a1 の新しいカードだけ
+    expect(buildCardSession(course, p, D0, { kind: 'unit', unitId: 'b1' }, rng(), 50)).toHaveLength(12);
+  });
+  it('流し見は箱を動かさず、初めてのカードは翌日に確かめる', () => {
+    let p = markCardSeen(start(), 'a1-c03', D0);
+    expect(p.cards['a1-c03']).toEqual({ box: 0, due: addDays(D0, 1), seen: 1 });
+    p = gradeCard(p, 'a1-c03', true, addDays(D0, 1));
+    p = markCardSeen(p, 'a1-c03', addDays(D0, 1));
+    expect(p.cards['a1-c03']).toMatchObject({ box: 1, seen: 3 });
+  });
+  it('バックアップに含まれ、読み込み時に範囲外の値は直す', () => {
+    const p = gradeCard(start(), 'a1-c01', true, D0);
+    expect(importBackup(exportBackup(p))!.cards).toEqual(p.cards);
+    const broken = sanitizeProgress({ ...JSON.parse(exportBackup(p)), cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
+    expect(broken!.cards).toEqual({ x: { box: RULES.cardIntervals.length, due: D0, seen: 1 } });
   });
 });

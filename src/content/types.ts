@@ -294,6 +294,30 @@ export interface UnitContent {
   questions: Question[];
 }
 
+/* ---------- 暗記カード ---------- */
+
+/** term = 用語→意味 / formula = 名前→式 / rule = 判断のコツ（問い→答え） / pitfall = よくある間違い→正しくは */
+export type CardKind = 'term' | 'formula' | 'rule' | 'pitfall';
+
+export interface Card {
+  /** <単元id>-c<2桁連番> */
+  id: string;
+  kind: CardKind;
+  /** 表（短い問い・用語）。RichText */
+  front: RichText;
+  /** 裏（答え・意味）。RichText */
+  back: RichText;
+  /** 読み上げ用の表（数式を含むときは必須。数式を言葉に直した文） */
+  sayFront?: string;
+  /** 読み上げ用の裏（数式を含むときは必須） */
+  sayBack?: string;
+}
+
+export interface CardDeck {
+  unitId: string;
+  cards: Card[];
+}
+
 /* ---------- 外部教材 ---------- */
 
 export type ProviderKind =
