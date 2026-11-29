@@ -9,6 +9,7 @@ import { MockHub, MockResultPage, MockRun } from './pages/MockPages.tsx';
 import { ProgressPage } from './pages/ProgressPage.tsx';
 import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
+import { ScopePage } from './pages/ScopePage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { getProgress, update, useProgress } from './store/store.ts';
@@ -29,7 +30,7 @@ const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] =
   { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
-  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures'] },
+  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope'] },
 ];
 
 /** 問題を解いている間は、ナビを隠して集中できるようにする */
@@ -67,6 +68,8 @@ function Page({ route }: { route: Route }) {
       return <AboutPage />;
     case 'figures':
       return <FiguresPage />;
+    case 'scope':
+      return <ScopePage />;
   }
 }
 
@@ -142,7 +145,7 @@ export function App() {
     window.scrollTo(0, 0);
   }, [route.name, 'id' in route ? route.id : '']);
 
-  const infoPage = ['about', 'guide', 'figures'].includes(route.name);
+  const infoPage = ['about', 'guide', 'figures', 'scope'].includes(route.name);
 
   return (
     <div className={`shell${focus ? ' shell--focus' : ''}`}>

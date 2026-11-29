@@ -47,6 +47,12 @@ export function LibraryPage() {
           </li>
           <li>
             <div className="step-list__body">
+              <Link to={{ name: 'scope' }}>出題範囲との対応</Link>
+              <p className="small muted">公式の出題範囲表の用語ごとに、学ぶ単元と練習できる問題の数</p>
+            </div>
+          </li>
+          <li>
+            <div className="step-list__body">
               <Link to={{ name: 'data' }}>設定とバックアップ</Link>
               <p className="small muted">目標の級・1日の学習時間・受験予定日・進み具合の書き出し</p>
             </div>
@@ -145,6 +151,8 @@ export function GuidePage() {
                     ['合格基準', g.passLine],
                     ['受験料', g.fee],
                     ['持ち物', g.tools],
+                    ...(g.result ? ([['結果', g.result]] as const) : []),
+                    ...(g.scope ? ([['出題範囲', g.scope]] as const) : []),
                   ] as const
                 ).map(([k, v]) => (
                   <tr key={k}>
@@ -163,6 +171,8 @@ export function GuidePage() {
           <li><span>本番で使う電卓を決め、模試や練習で同じ電卓を使う（平方根キーの位置に慣れておく）。</span></li>
           <li><span>30問を60分で解くので、1問あたり平均2分。図表の読み取りは速く、計算は確実に。迷う問題は印を付けて後回しにする。</span></li>
           <li><span>CBT方式では、パソコンの画面で問題を読み、選択肢をクリックして答える。このサイトの模試で、画面上で図表を読む感覚に慣れておく。</span></li>
+          <li><span>3級では標準正規分布表などの統計数値表が配られる。表の読み方（何の確率が載っている表か、対称性の使い方）を「正規分布」の単元で練習しておく。</span></li>
+          <li><span>出題範囲の全体は、資料室の「出題範囲との対応」で、公式の出題範囲表の用語ごとに確かめられる。</span></li>
           <li><span>申込は試験会場ごとに行う。受験の流れ・本人確認書類・持ち込めるものは、下の公式ページで必ず確かめる。</span></li>
         </ul>
       </section>

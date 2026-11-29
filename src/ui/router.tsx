@@ -19,9 +19,10 @@ export type Route =
   | { name: 'guide' }
   | { name: 'data' }
   | { name: 'about' }
+  | { name: 'scope' }
   | { name: 'figures' };
 
-const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures'] as const;
+const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope'] as const;
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');

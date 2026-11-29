@@ -1,5 +1,5 @@
 import { reportUrl } from '../config.ts';
-import { course } from '../content/index.ts';
+import { course, officialRowsFor } from '../content/index.ts';
 import type { ResourceLink, Unit } from '../content/types.ts';
 import { formatJa } from '../engine/dates.ts';
 import { isSupportUnit, RULES, unitProgress } from '../engine/model.ts';
@@ -102,7 +102,16 @@ export function UnitPage({ id }: { id: string }) {
               </li>
             ))}
           </ul>
-          <p className="small muted">出題範囲表での位置づけ: {unit.official}</p>
+          <p className="small muted">
+            公式の出題範囲表での位置づけ:{' '}
+            {officialRowsFor(unit.id).length
+              ? officialRowsFor(unit.id)
+                  .map((r) => `${r.grade}級「${r.major}${r.minor ? `／${r.minor}` : ''}」`)
+                  .join('、')
+              : '範囲表に独立した項目はなく、他の単元の前提となる内容'}
+            {' '}
+            <Link to={{ name: 'scope' }}>対応表</Link>
+          </p>
         </div>
         {missing.length > 0 ? (
           <p className="notice notice--warn">
