@@ -12,7 +12,7 @@
 - 練習では出さない**模試専用の問題**で、30問・60分の模試を行う
 - ホーム画面に追加でき、一度開けば電波がなくても学習できる（PWA）
 
-企画の検討内容は [docs/PLAN.md](docs/PLAN.md)、MVP の次の改善施策は [docs/ROADMAP.md](docs/ROADMAP.md) にあります。
+企画の検討内容は [docs/PLAN.md](docs/PLAN.md)、MVP の次の改善施策は [docs/ROADMAP.md](docs/ROADMAP.md)、公式の出題範囲表との照らし合わせは [docs/SCOPE.md](docs/SCOPE.md) にあります。
 
 > 「統計検定」は一般財団法人統計質保証推進協会の登録商標です。このサイトは同協会とは関係がありません。
 > 問題と要点はオリジナルで、AIを使って作成しています（検証の状況は `content/verification.json`）。専門家の監修は受けていません。
@@ -35,7 +35,7 @@ npm run preview    # ビルド結果を確認
 ```bash
 npm run check             # 型検査 + コンテンツ検証 + テスト
 npm run validate:content  # content/ の検証（数式・図表・問題構成・模試の配分）
-npm test                  # 学習エンジンと、実際の教材を使った結合テスト
+npm test                  # 学習エンジン・類題・出題範囲表との対応（全用語を扱っているか）・実際の教材を使った結合テスト
 npm run check:links       # 外部教材リンクの生存確認（ステータスとページタイトル）
 ```
 
