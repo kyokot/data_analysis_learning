@@ -40,11 +40,11 @@ npm test                  # 学習エンジン・類題・出題範囲表との�
 npm run check:links       # 外部教材リンクの生存確認（ステータスとページタイトル）
 ```
 
-### 公開する（GitHub Pages）
+### 公開（GitHub Pages）
 
-1. リポジトリの Settings → Pages → Source を「GitHub Actions」にする
-2. Actions の「GitHub Pages に公開」を手動で実行する
-   （`.github/workflows/deploy.yml` の `push` のコメントを外すと、main への反映のたびに自動公開されます）
+公開先: https://kyokot.github.io/data_analysis_learning/
+
+main に反映するたびに、`.github/workflows/deploy.yml` が型検査・コンテンツ検証・テストを通したうえでビルドして自動で公開します（Actions の「GitHub Pages に公開」から手動でも実行できます）。リポジトリの Settings → Pages → Source は「GitHub Actions」にしてあります。
 
 `base: './'` でビルドしているので、サブパスに置いても動きます。
 

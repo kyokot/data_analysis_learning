@@ -1,12 +1,12 @@
 name: GitHub Pages に公開
 
-# 事前に リポジトリの Settings → Pages → Source を「GitHub Actions」にしてください。
-# 設定するまでは手動実行（workflow_dispatch）だけにしてあります。
-# 設定後、下の push の 3 行のコメントを外すと main への反映のたびに自動で公開されます。
+# main に反映するたびに自動で公開する（Actions から手動でも実行できる）。
+# リポジトリの Settings → Pages → Source は「GitHub Actions」にしてある。
+# 型検査・コンテンツ検証・テストが通らないときは公開しない。
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
-  # push:
-  #   branches: [main]
 
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
