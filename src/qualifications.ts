@@ -3,6 +3,7 @@
  * 資格ごとの設定（content/<id>/qualification.json）は小さいので、最初から読み込んでおく。
  * 教材の本体（単元・問題・カード・類題）は資格ごとのファイルに分けてあり、その資格を開くときに load() で読み込む。
  */
+import takkenJson from '../content/takken/qualification.json';
 import toukeiJson from '../content/toukei/qualification.json';
 import type { ScopeData } from './content/scope.ts';
 import type { ExamGuide, QualificationManifest } from './content/types.ts';
@@ -33,6 +34,11 @@ export const QUALIFICATIONS: QualificationMeta[] = [
     ...(toukeiJson as QualificationManifest),
     storageKey: 'toukei-michishirube.progress.v1',
     load: () => import('./content/packs/toukei.ts').then((m) => m.default),
+  },
+  {
+    ...(takkenJson as QualificationManifest),
+    storageKey: 'toukei-michishirube.progress.v1.takken',
+    load: () => import('./content/packs/takken.ts').then((m) => m.default),
   },
 ];
 

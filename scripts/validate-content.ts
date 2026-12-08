@@ -1,13 +1,28 @@
 /**
  * コンテンツ検証 CLI。
  *
- *   npm run validate:content                              すべての資格を検証（未作成の単元はエラー）
+ *   npm run validate:content                              すべての資格を検証
  *   npm run validate:content -- --qualification toukei    1 つの資格だけ検証
  *   npm run validate:content -- --unit central            1 単元だけ検証（どの資格の単元かは自動で探す）
  *   npm run validate:content -- --allow-missing           未作成の単元・リンクを警告にとどめる
+ *
+ * 未作成の単元は、公開している資格（qualification.json の status が ready）ではエラーにする。
+ * 作成中・公開前の資格（status が draft・hidden）では、教材のある単元だけを検査し、まだ無い単元の数を最後の行に出す
+ * （模試の問題数が足りるかも、ready にするまで見ない）。
  */
 import { findUnit, loadBundle, loadCurriculum, qualificationIds } from './lib/load-content.ts';
-import { validateAll, validateUniqueUnitIds, type Issue } from '../src/content/validate.ts';
+import { inPreparation, validateAll, validateUniqueUnitIds, type Issue } from '../src/content/validate.ts';
+
+const STATUS_LABEL: Record<string, string> = { draft: '作成中', hidden: '公開前' };
+
+/** 最後に出す、資格ごとの行の見出し。例: toukei（31 単元） / takken（公開前・54 単元のうち教材あり 0） */
+function heading(id: string, bundle: ReturnType<typeof loadBundle>): string {
+  const have = Object.keys(bundle.units).length;
+  if (!inPreparation(bundle.qualification)) return `${id}（${have} 単元）`;
+  const status = STATUS_LABEL[(bundle.qualification as { status: string }).status] ?? '';
+  const units = (bundle.curriculum as { units?: unknown } | null)?.units;
+  return `${id}（${status}・${Array.isArray(units) ? `${units.length} 単元のうち教材あり ${have}` : `${have} 単元`}）`;
+}
 
 function main() {
   const args = process.argv.slice(2);
@@ -47,10 +62,11 @@ function main() {
     for (const unitId of mine ?? []) {
       if (!(unitId in bundle.units)) local.push({ level: 'error', where: `units/${unitId}.json`, message: 'ファイルがありません' });
     }
-    local.push(...validateAll(bundle, { allowMissing, only: mine }));
+    // --allow-missing が無ければ、未作成の単元を許すかどうかは資格の status で決まる
+    local.push(...validateAll(bundle, { allowMissing: allowMissing ? true : undefined, only: mine }));
     // どの資格の指摘かが分かるよう、場所の先頭に資格の id を付ける
     issues.push(...local.map((i) => ({ ...i, where: `${id}/${i.where}` })));
-    summaries.push(`${id}（${mine ? mine.join(', ') : `${Object.keys(bundle.units).length} 単元`}）: ${count(local)}`);
+    summaries.push(`${mine ? `${id}（${mine.join(', ')}）` : heading(id, bundle)}: ${count(local)}`);
   }
   // 単元 id は、資格をまたいで重ならないこと（1 つの資格だけを検証するときも、全体で確かめる）
   if (!only.length) {

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { contentDir, loadBundle, qualificationIds } from '../scripts/lib/load-content.ts';
 import type { CardDeck, Curriculum } from '../src/content/types.ts';
 import type { ScopeData } from '../src/content/scope.ts';
+import { inPreparation } from '../src/content/validate.ts';
 
 function scopeOf(id: string): ScopeData | undefined {
   const path = join(contentDir(id), 'scope.json');
@@ -25,8 +26,14 @@ describe.each(qualificationIds())('暗記カード（content/%s）', (id) => {
   const curriculum = bundle.curriculum as Curriculum;
   const decks = (bundle.cards ?? {}) as Record<string, CardDeck>;
   const scope = scopeOf(id);
+  /** 教材を作っている途中の資格（status が draft・hidden）では、カードがそろっているかは見ない */
+  const preparing = inPreparation(bundle.qualification);
 
-  it('すべての単元にカードがある', () => {
+  it('カードは、カリキュラムにある単元のものだけ', () => {
+    const unitIds = new Set(curriculum.units.map((u) => u.id));
+    expect(Object.keys(decks).filter((d) => !unitIds.has(d))).toEqual([]);
+  });
+  it.skipIf(preparing)('すべての単元にカードがある', () => {
     expect(curriculum.units.filter((u) => !decks[u.id]).map((u) => u.id)).toEqual([]);
   });
   it.skipIf(!scope)('出題範囲表の全用語が、対応する単元のどこかのカードにある', () => {

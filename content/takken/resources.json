@@ -1,0 +1,72 @@
+{
+  "providers": [
+    {
+      "id": "retio",
+      "name": "宅建試験（不動産適正取引推進機構）",
+      "operator": "一般財団法人不動産適正取引推進機構",
+      "url": "https://www.retio.or.jp/exam/",
+      "kind": "official",
+      "tier": "A",
+      "description": "宅建試験を実施する団体の公式サイト。試験の概要とスケジュールのほか、平成10年度以降の試験問題と正解番号表をPDFで公開している。",
+      "free": "free",
+      "loginRequired": "no",
+      "linkPolicy": "試験問題は転載しない（サイトの著作権表示で、無断転載は不可）。当サイトからはリンクで案内するだけにする。"
+    },
+    {
+      "id": "egov",
+      "name": "e-Gov 法令検索",
+      "operator": "デジタル庁",
+      "url": "https://laws.e-gov.go.jp/",
+      "kind": "public",
+      "tier": "S",
+      "description": "法令の条文を、法令名や用語で検索して読める公式のサイト。教材の根拠にした条文を確かめるときに使う。",
+      "free": "free",
+      "loginRequired": "no"
+    },
+    {
+      "id": "nta",
+      "name": "国税庁（タックスアンサー）",
+      "operator": "国税庁",
+      "url": "https://www.nta.go.jp/",
+      "kind": "public",
+      "tier": "A",
+      "description": "国税庁の公式サイト。税の制度を説明する「タックスアンサー」がある。",
+      "free": "free",
+      "loginRequired": "no"
+    }
+  ],
+  "links": [
+    {
+      "id": "retio-past",
+      "providerId": "retio",
+      "title": "宅建試験の問題及び正解番号表",
+      "url": "https://www.retio.or.jp/exam/past_ques_ans/other/",
+      "type": "practice",
+      "unitIds": [],
+      "role": "practice",
+      "focus": "仕上げの演習に使います。全単元を終えてから、新しい年度の問題を、本試験と同じ2時間で解きます。",
+      "note": "法改正により、現在の法律と一致しない問題があります。公開されているのは、問題と正解の番号です。",
+      "checkedOn": "2026-12-08"
+    },
+    {
+      "id": "egov-search",
+      "providerId": "egov",
+      "title": "e-Gov 法令検索",
+      "url": "https://laws.e-gov.go.jp/",
+      "type": "reference",
+      "unitIds": [],
+      "role": "supplement",
+      "focus": "問題やカードに書かれた根拠の条文を、自分の目で確かめるときに使います。法令名で検索し、条の番号から開きます。"
+    },
+    {
+      "id": "nta-top",
+      "providerId": "nta",
+      "title": "国税庁（タックスアンサー）",
+      "url": "https://www.nta.go.jp/",
+      "type": "reference",
+      "unitIds": [],
+      "role": "supplement",
+      "focus": "税の単元で、制度の説明を確かめるときに使います。"
+    }
+  ]
+}

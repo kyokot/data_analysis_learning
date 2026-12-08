@@ -82,11 +82,26 @@ export function CardsHub({ unitId }: { unitId?: string }) {
     if (unitId) document.getElementById(`deck-${unitId}`)?.scrollIntoView({ block: 'center' });
   }, [unitId]);
 
+  const lead = <p className="muted small">読む時間がないときに。用語・公式・判断のコツを1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。</p>;
+
+  // カードが 1 枚もまだ無い資格（教材を作っている途中）では、めくる入口を出さない
+  if (course.decks.size === 0) {
+    return (
+      <div className="stack stack--lg">
+        <div className="stack">
+          <h1 className="page-title">暗記カード</h1>
+          {lead}
+        </div>
+        <p className="notice">暗記カードは準備中です。カードができた単元から、順にめくれるようになります。</p>
+      </div>
+    );
+  }
+
   return (
     <div className="stack stack--lg">
       <div className="stack">
         <h1 className="page-title">暗記カード</h1>
-        <p className="muted small">読む時間がないときに。用語・公式・判断のコツを1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。</p>
+        {lead}
       </div>
 
       <section className="step-card" aria-labelledby="today-cards">

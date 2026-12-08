@@ -6,11 +6,12 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contentDir, findUnit, loadBundle, qualificationIds } from '../scripts/lib/load-content.ts';
 import * as content from '../src/content/index.ts';
-import { lookup } from '../src/engine/model.ts';
+import { emptyProgress, lookup } from '../src/engine/model.ts';
+import { updateSettings } from '../src/engine/progress.ts';
 import { variantId } from '../src/generators/types.ts';
-import { QUALIFICATIONS, qualificationMeta } from '../src/qualifications.ts';
+import { QUALIFICATIONS, qualificationMeta, selectableQualifications } from '../src/qualifications.ts';
 import { getSession, openQualification } from '../src/store/session.ts';
-import { STORAGE_KEY } from '../src/store/storage.ts';
+import { chooseBootQualification, exportBackup, importBackup, POINTER_KEY, PREVIEW_KEY, sanitizeProgress, STORAGE_KEY } from '../src/store/storage.ts';
 
 describe('資格の一覧', () => {
   it('content/ の下の資格をすべて載せていて、どれも content/<id>/ の qualification.json と同じ内容', () => {
@@ -36,6 +37,89 @@ describe('資格の一覧', () => {
   it('知らない id は undefined', () => {
     expect(qualificationMeta('nope')).toBeUndefined();
     expect(qualificationMeta('')).toBeUndefined();
+  });
+  it('宅建: 統計検定とは別の場所に保存し、目標は「宅建試験」の 1 つだけ', () => {
+    const takken = qualificationMeta('takken')!;
+    expect(takken.storageKey).toBe('toukei-michishirube.progress.v1.takken');
+    expect(takken).toMatchObject({ name: '宅地建物取引士（宅建）', shortName: '宅建', appName: '宅建みちしるべ', defaultGoal: 1 });
+    expect(takken.goals).toEqual([{ grade: 1, label: '宅建試験' }]);
+    // 級の名前を「統計検定3級」のように組み立てるための言葉は、目標が 1 つだけの資格には要らない
+    expect(takken.texts.goalPrefix).toBeUndefined();
+    expect(takken.texts.gradeWord).toBeUndefined();
+  });
+  it('保存場所は、統計検定の記録の場所から作った名前で、ほかの用途の場所と重ならない', () => {
+    for (const q of QUALIFICATIONS) {
+      expect(q.storageKey === STORAGE_KEY || q.storageKey === `${STORAGE_KEY}.${q.id}`, q.id).toBe(true);
+      expect([POINTER_KEY, PREVIEW_KEY, 'toukei-michishirube.cardprefs']).not.toContain(q.storageKey);
+    }
+  });
+});
+
+describe('選べる資格と、起動時に開く資格（実際の一覧で）', () => {
+  const open = selectableQualifications(false).map((q) => q.id);
+  const all = selectableQualifications(true).map((q) => q.id);
+
+  it('公開前（status: hidden）の資格は、確認用の印があるときだけ選べる', () => {
+    expect(all).toEqual(QUALIFICATIONS.map((q) => q.id));
+    expect(open).toEqual(QUALIFICATIONS.filter((q) => q.status !== 'hidden').map((q) => q.id));
+    expect(open).toContain('toukei');
+  });
+  it('初めての人: 選べる資格が 1 つならその資格で始まり、2 つ以上なら選ぶ画面から始まる', () => {
+    for (const selectable of [open, all]) {
+      expect(chooseBootQualification({ pointer: null, hasLegacyRecord: false, selectable })).toBe(selectable.length === 1 ? selectable[0] : null);
+    }
+  });
+  it('統計検定を使ってきた人（記録だけがあり、最後に開いた資格の覚えが無い）は、いつも統計検定で始まる', () => {
+    for (const selectable of [open, all]) {
+      expect(chooseBootQualification({ pointer: null, hasLegacyRecord: true, selectable })).toBe('toukei');
+    }
+  });
+  it('最後に開いた資格が選べなくなっていたら（公開前の資格を、印なしで開いたとき）、その資格では始めない', () => {
+    for (const q of QUALIFICATIONS.filter((x) => x.status === 'hidden')) {
+      expect(chooseBootQualification({ pointer: q.id, hasLegacyRecord: true, selectable: open })).toBe('toukei');
+      expect(chooseBootQualification({ pointer: q.id, hasLegacyRecord: false, selectable: open })).not.toBe(q.id);
+      expect(chooseBootQualification({ pointer: q.id, hasLegacyRecord: true, selectable: all })).toBe(q.id);
+    }
+  });
+});
+
+describe('記録とバックアップ（実際の一覧で）', () => {
+  const D = '2026-12-08';
+  const toukei = qualificationMeta('toukei')!;
+  const takken = qualificationMeta('takken')!;
+  const mock = (grade: number) => ({ id: `m${grade}`, grade, date: D, seconds: 60, questionIds: ['q'], answers: [0], correct: 1, unseen: 1, unseenCorrect: 1 });
+  const toukeiRecord = () => ({ ...updateSettings(emptyProgress(D, toukei.defaultGoal), { onboarded: true, goal: 4 }), mocks: [mock(4)] });
+  const takkenRecord = () => ({ ...updateSettings(emptyProgress(D, takken.defaultGoal), { onboarded: true, minutesPerDay: 60 }), mocks: [mock(1)] });
+
+  it('どの資格でも、新しい記録の目標はその資格の最初の目標で、検査しても変わらない', () => {
+    for (const q of QUALIFICATIONS) {
+      const p = emptyProgress(D, q.defaultGoal);
+      expect(q.goals.map((g) => g.grade)).toContain(p.settings.goal);
+      expect(sanitizeProgress(JSON.parse(JSON.stringify(p)), q)).toEqual(p);
+      expect(p.version).toBe(1);
+    }
+  });
+  it('記録は、その資格の級だけを通す（宅建の記録に統計検定の級は入らず、その逆もない）', () => {
+    const asTakken = sanitizeProgress(JSON.parse(JSON.stringify(toukeiRecord())), takken)!;
+    expect(asTakken.settings.goal).toBe(1);
+    expect(asTakken.mocks.map((m) => m.grade)).toEqual([1]);
+    const asToukei = sanitizeProgress(JSON.parse(JSON.stringify(takkenRecord())), toukei)!;
+    expect(asToukei.settings.goal).toBe(3);
+    expect(asToukei.mocks.map((m) => m.grade)).toEqual([3]);
+  });
+  it('2 つの資格の記録を 1 つのファイルに入れ、読み込むと同じ記録に戻る', () => {
+    const text = exportBackup({ toukei: toukeiRecord(), takken: takkenRecord() }, 'takken');
+    expect(Object.keys(JSON.parse(text) as object)).toEqual(['app', 'format', 'exportedFrom', 'records']);
+    expect(importBackup(text)).toEqual({ records: { toukei: toukeiRecord(), takken: takkenRecord() }, exportedFrom: 'takken' });
+  });
+  it('これまでの形式のファイルは、統計検定の記録として読む。宅建の記録だけのファイルは、統計検定の記録にならない', () => {
+    const { activeMock: _m, away: _a, ...rest } = toukeiRecord();
+    expect(importBackup(JSON.stringify({ app: 'toukei-michishirube', ...rest }))).toEqual({ records: { toukei: toukeiRecord() } });
+    const only = exportBackup({ takken: takkenRecord() }, 'takken');
+    expect(importBackup(only)).toEqual({ records: { takken: takkenRecord() }, exportedFrom: 'takken' });
+    // 資格を選べるようになる前の画面は、外側の version が 1 のファイルだけを統計検定の記録として受け付ける
+    expect('version' in (JSON.parse(only) as object)).toBe(false);
+    expect(sanitizeProgress(JSON.parse(only))).toBeNull();
   });
 });
 

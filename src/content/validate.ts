@@ -380,7 +380,7 @@ export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: C
 export function validateResources(
   raw: unknown,
   curriculum: Curriculum,
-  opts: { requirePrimary: boolean },
+  opts: { requirePrimary: boolean; skipUnits?: ReadonlySet<string> },
 ): { catalog: ResourceCatalog | null; issues: Issue[] } {
   const parsed = resourceCatalogSchema.safeParse(raw);
   if (!parsed.success) return { catalog: null, issues: zodIssues('resources.json', parsed.error) };
@@ -413,7 +413,7 @@ export function validateResources(
     const n = primary.get(u.id) ?? 0;
     // 補習の単元は、当サイトの要点と確認テストだけで完結する（外部教材は補助）
     const support = curriculum.stages.find((s) => s.id === u.stageId)?.support === true;
-    if (n === 0 && !support) {
+    if (n === 0 && !support && !opts.skipUnits?.has(u.id)) {
       issues.push({
         level: opts.requirePrimary ? 'error' : 'warning',
         where: `resources.json › ${u.id}`,
@@ -449,6 +449,23 @@ export interface ContentBundle {
   examGuide?: unknown;
 }
 
+/**
+ * 教材を作っている途中の資格か（qualification.json の status が draft か hidden）。
+ * 途中の資格では、教材の無い単元があってもエラーにしない（そろったら status を ready にして、欠けを検査する）。
+ */
+export function inPreparation(qualification: unknown): boolean {
+  const status = (qualification as { status?: unknown } | null | undefined)?.status;
+  return status === 'draft' || status === 'hidden';
+}
+
+/**
+ * 資格 1 つ分の教材を検査する。
+ *
+ * allowMissing: 未作成の単元・主教材のリンクを警告にとどめ、模試の問題数が足りるかは見ない。
+ *   省くと、資格の status で決まる（draft・hidden なら true、ready なら false）。
+ *   status で true になったときは、教材の無い単元は当たり前なので、その単元については何も言わない
+ *   （教材のある単元は、ready の資格と同じに検査する）。
+ */
 export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolean; only?: string[] } = {}): Issue[] {
   const all: Issue[] = [];
   const ctx: ValidateContext = {};
@@ -460,6 +477,10 @@ export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolea
       ctx.goals = q.manifest.goals;
     }
   }
+  const preparing = inPreparation(bundle.qualification);
+  const allowMissing = opts.allowMissing ?? preparing;
+  /** 教材の無い単元について、何も言わない（作成中・公開前の資格で、呼び出し側が allowMissing を指定していないとき） */
+  const quiet = preparing && opts.allowMissing === undefined;
   const { curriculum, issues } = validateCurriculum(bundle.curriculum, ctx);
   all.push(...issues);
   if (!curriculum) return all;
@@ -475,20 +496,24 @@ export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolea
     all.push(...validateCardDeck(id, raw, curriculum, ctx).issues);
   }
   if (opts.only) return all;
+  /** 教材がまだ無く、そのことを問わない単元 */
+  const pending = new Set(quiet ? curriculum.units.filter((u) => !(u.id in bundle.units)).map((u) => u.id) : []);
   for (const u of curriculum.units) {
+    // 単元より先にカードだけ作ることもあるので、カードの無い単元を挙げるのは、教材のある単元だけにする
+    if (pending.has(u.id)) continue;
     if (!(u.id in (bundle.cards ?? {}))) all.push({ level: 'warning', where: `cards/${u.id}.json`, message: '暗記カードがありません' });
   }
 
   for (const u of curriculum.units) {
-    if (!(u.id in bundle.units)) {
-      all.push({ level: opts.allowMissing ? 'warning' : 'error', where: `units/${u.id}.json`, message: '単元コンテンツがありません' });
+    if (!(u.id in bundle.units) && !pending.has(u.id)) {
+      all.push({ level: allowMissing ? 'warning' : 'error', where: `units/${u.id}.json`, message: '単元コンテンツがありません' });
     }
   }
-  all.push(...validateResources(bundle.resources, curriculum, { requirePrimary: !opts.allowMissing }).issues);
+  all.push(...validateResources(bundle.resources, curriculum, { requirePrimary: !allowMissing, skipUnits: pending }).issues);
   if (bundle.examGuide !== undefined) all.push(...validateExamGuide(bundle.examGuide));
 
   // 模試の配分を、模試専用問題だけでまかなえるか
-  if (!opts.allowMissing) {
+  if (!allowMissing) {
     for (const m of curriculum.mocks) {
       for (const [domain, need] of Object.entries(m.domains)) {
         const have = curriculum.units

@@ -10,7 +10,7 @@
  *
  * 単元 id は資格をまたいで重ならないので、どの資格の単元かは指定しなくてよい（content/<資格>/units/ から探す）。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { findUnit } from './lib/load-content.ts';
 import type { UnitContent } from '../src/content/types.ts';
 
@@ -23,6 +23,11 @@ const load = (id: string) => {
   const found = findUnit(id);
   if (!found) {
     console.error(`単元が見つかりません: ${id}`);
+    process.exit(2);
+  }
+  // カリキュラムにはあるが、教材がまだ無い単元（作成中・公開前の資格）
+  if (!existsSync(found.file)) {
+    console.error(`単元 ${id}（${found.qualification}）の教材は、まだありません: ${found.file}`);
     process.exit(2);
   }
   return JSON.parse(readFileSync(found.file, 'utf8')) as UnitContent;

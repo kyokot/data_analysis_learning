@@ -737,7 +737,14 @@ export function AboutPage() {
       <section className="card stack">
         <h2 className="section-title">問題と要点について</h2>
         <p>
-          現在 <b className="num">{units}</b> 単元・<b className="num">{questions}</b> 問を収録しています。
+          {units === 0 ? (
+            // 教材がまだ 1 単元も無い資格（作っている途中）
+            <>この資格の教材は、いま作っているところです。問題と要点は、まだ収録していません。</>
+          ) : (
+            <>
+              現在 <b className="num">{units}</b> 単元・<b className="num">{questions}</b> 問を収録しています。
+            </>
+          )}
           {course.generators.size > 0 ? (
             <>
               このほか、計算問題は <b className="num">{course.generators.size}</b> 種類の「類題」を、数値を変えて何問でも作れます（正答はプログラムで計算し、誤答はよくある取り違えから作ります。模試には使いません）。
@@ -746,7 +753,13 @@ export function AboutPage() {
           問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは架空です）。
         </p>
         <p>
-          作成にはAIを使い、{texts.makingNote}正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、{texts.reviewer}による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら{texts.reference}で確かめ、各問題の「誤りを報告」から知らせてください。
+          作成にはAIを使い、{texts.makingNote}
+          {units > 0 ? (
+            <>
+              正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。
+            </>
+          ) : null}
+          ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、{texts.reviewer}による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら{texts.reference}で確かめ、各問題の「誤りを報告」から知らせてください。
         </p>
         {lawAsOf ? <p className="small muted">{lawAsOf}</p> : null}
         {texts.aboutNotes.map((note, i) => (
