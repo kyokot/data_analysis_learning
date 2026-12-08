@@ -12,7 +12,7 @@ export interface Course {
   curriculum: Curriculum;
   units: Map<string, Unit>;
   content: Map<string, UnitContent>;
-  /** 固定の問題（content/units の問題）。類題は含まない */
+  /** 固定の問題（content/<資格>/units の問題）。類題は含まない */
   questions: Map<string, { question: Question; unitId: string }>;
   resources: ResourceCatalog;
   /** 類題ジェネレーター（id → ジェネレーター） */
