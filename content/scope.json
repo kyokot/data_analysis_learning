@@ -1,0 +1,1067 @@
+{
+  "note": "統計検定の公式「出題範囲表」の項目（学習しておくべき用語）と、当サイトの単元の対応。用語は公式の表記どおり、ねらいの文は載せない（公式PDFを参照）。patterns は、その用語を扱っているかを当サイトの要点・問題から機械的に探すための正規表現（すべてが同じ問題・要点の中に見つかれば「扱っている」とみなす。each が true の用語は、部分ごとに別の問題で扱っていればよい）。",
+  "checkedOn": "2026-11-29",
+  "grades": [
+    {
+      "grade": 4,
+      "title": "統計検定４級出題範囲表（2020年4月より実施）",
+      "version": "202006版（範囲表の改訂日 2018/12/14）",
+      "pdf": "https://www.toukei-kentei.jp/hubfs/files/grade_range/grade4_hani_20181214.pdf",
+      "page": "https://www.toukei-kentei.jp/grade/grade4/",
+      "rows": [
+        {
+          "major": "統計的問題解決の方法",
+          "minor": "",
+          "units": [
+            "ppdac"
+          ],
+          "terms": [
+            {
+              "label": "PDCA（PPDAC）サイクル",
+              "patterns": [
+                "PPDAC"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの種類",
+          "minor": "",
+          "units": [
+            "data-types"
+          ],
+          "terms": [
+            {
+              "label": "量的データ",
+              "patterns": [
+                "量的データ"
+              ]
+            },
+            {
+              "label": "質的データ",
+              "patterns": [
+                "質的データ"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "標本調査",
+          "minor": "",
+          "units": [
+            "sampling-basic"
+          ],
+          "terms": [
+            {
+              "label": "母集団と標本",
+              "patterns": [
+                "母集団",
+                "標本"
+              ],
+              "each": true
+            },
+            {
+              "label": "無作為抽出",
+              "patterns": [
+                "無作為"
+              ]
+            },
+            {
+              "label": "世論調査",
+              "patterns": [
+                "世論調査"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "統計グラフ",
+          "minor": "基本的なグラフの見方・読み方",
+          "units": [
+            "graphs-basic",
+            "freq-hist"
+          ],
+          "terms": [
+            {
+              "label": "ドットプロット",
+              "patterns": [
+                "ドットプロット"
+              ]
+            },
+            {
+              "label": "絵グラフ",
+              "patterns": [
+                "絵グラフ"
+              ]
+            },
+            {
+              "label": "棒グラフ",
+              "patterns": [
+                "棒グラフ"
+              ]
+            },
+            {
+              "label": "折れ線グラフ",
+              "patterns": [
+                "折れ線グラフ"
+              ]
+            },
+            {
+              "label": "円グラフ",
+              "patterns": [
+                "円グラフ"
+              ]
+            },
+            {
+              "label": "帯グラフ",
+              "patterns": [
+                "帯グラフ"
+              ]
+            },
+            {
+              "label": "面グラフ",
+              "patterns": [
+                "面グラフ"
+              ]
+            },
+            {
+              "label": "積み上げ棒グラフ",
+              "patterns": [
+                "積み上げ棒グラフ"
+              ]
+            },
+            {
+              "label": "パレート図",
+              "patterns": [
+                "パレート図"
+              ]
+            },
+            {
+              "label": "複合グラフ",
+              "patterns": [
+                "複合グラフ"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの集計",
+          "minor": "度数分布表",
+          "units": [
+            "freq-hist",
+            "central"
+          ],
+          "terms": [
+            {
+              "label": "度数分布表",
+              "patterns": [
+                "度数分布表"
+              ]
+            },
+            {
+              "label": "度数",
+              "patterns": [
+                "度数"
+              ]
+            },
+            {
+              "label": "相対度数",
+              "patterns": [
+                "相対度数"
+              ]
+            },
+            {
+              "label": "階級",
+              "patterns": [
+                "階級"
+              ]
+            },
+            {
+              "label": "階級値",
+              "patterns": [
+                "階級値"
+              ]
+            },
+            {
+              "label": "階級幅",
+              "patterns": [
+                "階級(の)?幅"
+              ]
+            },
+            {
+              "label": "累積度数",
+              "patterns": [
+                "累積度数"
+              ]
+            },
+            {
+              "label": "累積相対度数",
+              "patterns": [
+                "累積相対度数"
+              ]
+            },
+            {
+              "label": "度数分布表からの統計量の求め方",
+              "patterns": [
+                "階級値",
+                "平均値"
+              ],
+              "each": true
+            }
+          ]
+        },
+        {
+          "major": "データの集計",
+          "minor": "ヒストグラム（柱状グラフ）",
+          "units": [
+            "freq-hist"
+          ],
+          "terms": [
+            {
+              "label": "ヒストグラム（柱状グラフ）",
+              "patterns": [
+                "ヒストグラム"
+              ]
+            },
+            {
+              "label": "幹葉図",
+              "patterns": [
+                "幹葉図"
+              ]
+            },
+            {
+              "label": "分布",
+              "patterns": [
+                "分布"
+              ]
+            },
+            {
+              "label": "裾が長い（裾を引く）分布",
+              "patterns": [
+                "裾"
+              ]
+            },
+            {
+              "label": "外れ値",
+              "patterns": [
+                "外れ値|はずれ値"
+              ]
+            },
+            {
+              "label": "山型の分布",
+              "patterns": [
+                "山型|山の形|山が"
+              ]
+            },
+            {
+              "label": "単峰性と多峰性",
+              "patterns": [
+                "単峰",
+                "多峰"
+              ],
+              "each": true
+            }
+          ]
+        },
+        {
+          "major": "データの要約",
+          "minor": "中心の位置を示す指標（代表値）",
+          "units": [
+            "central"
+          ],
+          "terms": [
+            {
+              "label": "平均値",
+              "patterns": [
+                "平均値"
+              ]
+            },
+            {
+              "label": "中央値",
+              "patterns": [
+                "中央値"
+              ]
+            },
+            {
+              "label": "最頻値",
+              "patterns": [
+                "最頻値"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの要約",
+          "minor": "分布の散らばりの尺度",
+          "units": [
+            "quartile-box"
+          ],
+          "terms": [
+            {
+              "label": "最小値",
+              "patterns": [
+                "最小値"
+              ]
+            },
+            {
+              "label": "最大値",
+              "patterns": [
+                "最大値"
+              ]
+            },
+            {
+              "label": "範囲（レンジ）",
+              "patterns": [
+                "範囲"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの要約",
+          "minor": "箱ひげ図",
+          "units": [
+            "quartile-box"
+          ],
+          "terms": [
+            {
+              "label": "四分位範囲",
+              "patterns": [
+                "四分位範囲"
+              ]
+            },
+            {
+              "label": "箱ひげ図",
+              "patterns": [
+                "箱ひげ図"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "クロス集計表（2次元の度数分布表）",
+          "minor": "",
+          "units": [
+            "crosstab"
+          ],
+          "terms": [
+            {
+              "label": "クロス集計表（2次元の度数分布表）",
+              "patterns": [
+                "クロス集計表"
+              ]
+            },
+            {
+              "label": "行比率",
+              "patterns": [
+                "行比率"
+              ]
+            },
+            {
+              "label": "列比率",
+              "patterns": [
+                "列比率"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "時間的・空間的データ",
+          "minor": "時間的・空間的データの基本的な見方・読み方",
+          "units": [
+            "timeseries-index"
+          ],
+          "terms": [
+            {
+              "label": "時系列データ",
+              "patterns": [
+                "時系列"
+              ]
+            },
+            {
+              "label": "折れ線グラフ",
+              "patterns": [
+                "折れ線グラフ"
+              ]
+            },
+            {
+              "label": "増減率",
+              "patterns": [
+                "増減率"
+              ]
+            },
+            {
+              "label": "指数",
+              "patterns": [
+                "指数"
+              ]
+            },
+            {
+              "label": "移動平均",
+              "patterns": [
+                "移動平均"
+              ]
+            },
+            {
+              "label": "（大項目名より）空間的データ（地域ごとのデータの比較）",
+              "patterns": [
+                "地域|都道府県|地区|市町村"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "確率の基礎",
+          "minor": "",
+          "units": [
+            "prob-basic"
+          ],
+          "terms": [
+            {
+              "label": "確率",
+              "patterns": [
+                "確率"
+              ]
+            },
+            {
+              "label": "樹形図",
+              "patterns": [
+                "樹形図"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "grade": 3,
+      "title": "統計検定３級出題範囲表（2020年4月より実施）",
+      "version": "202004版（範囲表の改訂日 2018/12/14）",
+      "pdf": "https://www.toukei-kentei.jp/hubfs/files/grade_range/grade3_hani_20181214.pdf",
+      "page": "https://www.toukei-kentei.jp/grade/grade3/",
+      "rows": [
+        {
+          "major": "データの種類",
+          "minor": "データの基礎知識",
+          "units": [
+            "data-types",
+            "scales"
+          ],
+          "terms": [
+            {
+              "label": "量的変数",
+              "patterns": [
+                "量的(変数|データ)"
+              ]
+            },
+            {
+              "label": "質的変数",
+              "patterns": [
+                "質的(変数|データ)"
+              ]
+            },
+            {
+              "label": "名義尺度",
+              "patterns": [
+                "名義尺度"
+              ]
+            },
+            {
+              "label": "順序尺度",
+              "patterns": [
+                "順序尺度"
+              ]
+            },
+            {
+              "label": "間隔尺度",
+              "patterns": [
+                "間隔尺度"
+              ]
+            },
+            {
+              "label": "比例尺度",
+              "patterns": [
+                "比例尺度"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "標本調査",
+          "minor": "母集団と標本",
+          "units": [
+            "sampling-basic",
+            "survey-experiment"
+          ],
+          "terms": [
+            {
+              "label": "母集団",
+              "patterns": [
+                "母集団"
+              ]
+            },
+            {
+              "label": "標本",
+              "patterns": [
+                "標本"
+              ]
+            },
+            {
+              "label": "全数調査",
+              "patterns": [
+                "全数調査"
+              ]
+            },
+            {
+              "label": "無作為抽出",
+              "patterns": [
+                "無作為抽出"
+              ]
+            },
+            {
+              "label": "標本の大きさ",
+              "patterns": [
+                "標本の大きさ"
+              ]
+            },
+            {
+              "label": "乱数表",
+              "patterns": [
+                "乱数表"
+              ]
+            },
+            {
+              "label": "国勢調査",
+              "patterns": [
+                "国勢調査"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "実験",
+          "minor": "実験の基本的な考え方",
+          "units": [
+            "survey-experiment"
+          ],
+          "terms": [
+            {
+              "label": "実験研究",
+              "patterns": [
+                "実験研究"
+              ]
+            },
+            {
+              "label": "観察研究",
+              "patterns": [
+                "観察研究"
+              ]
+            },
+            {
+              "label": "処理群と対照群",
+              "patterns": [
+                "処理群",
+                "対照群"
+              ],
+              "each": true
+            }
+          ]
+        },
+        {
+          "major": "統計グラフ",
+          "minor": "1変数の基本的なグラフの見方・読み方",
+          "units": [
+            "graphs-basic",
+            "graphs-advanced"
+          ],
+          "terms": [
+            {
+              "label": "棒グラフ",
+              "patterns": [
+                "棒グラフ"
+              ]
+            },
+            {
+              "label": "折れ線グラフ",
+              "patterns": [
+                "折れ線グラフ"
+              ]
+            },
+            {
+              "label": "円グラフ",
+              "patterns": [
+                "円グラフ"
+              ]
+            },
+            {
+              "label": "帯グラフ",
+              "patterns": [
+                "帯グラフ"
+              ]
+            },
+            {
+              "label": "積み上げ棒グラフ",
+              "patterns": [
+                "積み上げ棒グラフ"
+              ]
+            },
+            {
+              "label": "レーダーチャート",
+              "patterns": [
+                "レーダーチャート"
+              ]
+            },
+            {
+              "label": "バブルチャート",
+              "patterns": [
+                "バブルチャート"
+              ]
+            },
+            {
+              "label": "ローソク足",
+              "patterns": [
+                "ローソク足"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "統計グラフ",
+          "minor": "2変数の基本的なグラフの見方・読み方",
+          "units": [
+            "graphs-advanced",
+            "scatter-corr",
+            "graphs-basic"
+          ],
+          "terms": [
+            {
+              "label": "モザイク図",
+              "patterns": [
+                "モザイク図"
+              ]
+            },
+            {
+              "label": "散布図（相関図）",
+              "patterns": [
+                "散布図"
+              ]
+            },
+            {
+              "label": "複合グラフ",
+              "patterns": [
+                "複合グラフ"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの集計",
+          "minor": "1変数データ",
+          "units": [
+            "freq-hist",
+            "central"
+          ],
+          "terms": [
+            {
+              "label": "度数分布表",
+              "patterns": [
+                "度数分布表"
+              ]
+            },
+            {
+              "label": "度数",
+              "patterns": [
+                "度数"
+              ]
+            },
+            {
+              "label": "相対度数",
+              "patterns": [
+                "相対度数"
+              ]
+            },
+            {
+              "label": "累積度数",
+              "patterns": [
+                "累積度数"
+              ]
+            },
+            {
+              "label": "累積相対度数",
+              "patterns": [
+                "累積相対度数"
+              ]
+            },
+            {
+              "label": "階級",
+              "patterns": [
+                "階級"
+              ]
+            },
+            {
+              "label": "階級値",
+              "patterns": [
+                "階級値"
+              ]
+            },
+            {
+              "label": "度数分布表からの統計量の求め方",
+              "patterns": [
+                "階級値",
+                "平均値"
+              ],
+              "each": true
+            }
+          ]
+        },
+        {
+          "major": "データの集計",
+          "minor": "2変数データ",
+          "units": [
+            "crosstab"
+          ],
+          "terms": [
+            {
+              "label": "クロス集計表（2元の度数分布表）",
+              "patterns": [
+                "クロス集計表"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "時系列データ",
+          "minor": "時系列データの基本的な見方・読み方",
+          "units": [
+            "timeseries-index",
+            "ts-moving-avg"
+          ],
+          "terms": [
+            {
+              "label": "時系列グラフ",
+              "patterns": [
+                "時系列"
+              ]
+            },
+            {
+              "label": "指数（指標）",
+              "patterns": [
+                "指数"
+              ]
+            },
+            {
+              "label": "移動平均",
+              "patterns": [
+                "移動平均"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの代表値",
+          "minor": "代表値とその利用法",
+          "units": [
+            "central"
+          ],
+          "terms": [
+            {
+              "label": "平均値",
+              "patterns": [
+                "平均値"
+              ]
+            },
+            {
+              "label": "中央値",
+              "patterns": [
+                "中央値"
+              ]
+            },
+            {
+              "label": "最頻値",
+              "patterns": [
+                "最頻値"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの散らばり",
+          "minor": "量的な1変数の散らばりの指標",
+          "units": [
+            "quartile-box",
+            "variance-sd",
+            "cv-standardize"
+          ],
+          "terms": [
+            {
+              "label": "最小値",
+              "patterns": [
+                "最小値"
+              ]
+            },
+            {
+              "label": "最大値",
+              "patterns": [
+                "最大値"
+              ]
+            },
+            {
+              "label": "範囲",
+              "patterns": [
+                "範囲"
+              ]
+            },
+            {
+              "label": "四分位数",
+              "patterns": [
+                "四分位数"
+              ]
+            },
+            {
+              "label": "四分位範囲",
+              "patterns": [
+                "四分位範囲"
+              ]
+            },
+            {
+              "label": "分散",
+              "patterns": [
+                "分散"
+              ]
+            },
+            {
+              "label": "標準偏差",
+              "patterns": [
+                "標準偏差"
+              ]
+            },
+            {
+              "label": "偏差値",
+              "patterns": [
+                "偏差値"
+              ]
+            },
+            {
+              "label": "変動係数",
+              "patterns": [
+                "変動係数"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの散らばり",
+          "minor": "量的な2変数の散らばりの指標",
+          "units": [
+            "scatter-corr"
+          ],
+          "terms": [
+            {
+              "label": "共分散",
+              "patterns": [
+                "共分散"
+              ]
+            },
+            {
+              "label": "相関係数",
+              "patterns": [
+                "相関係数"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "データの散らばり",
+          "minor": "散らばりのグラフ表現",
+          "units": [
+            "freq-hist",
+            "quartile-box",
+            "box-outlier"
+          ],
+          "terms": [
+            {
+              "label": "ヒストグラム（柱状グラフ）",
+              "patterns": [
+                "ヒストグラム"
+              ]
+            },
+            {
+              "label": "累積相対度数グラフ",
+              "patterns": [
+                "累積相対度数(の)?(グラフ|折れ線)"
+              ]
+            },
+            {
+              "label": "幹葉図",
+              "patterns": [
+                "幹葉図"
+              ]
+            },
+            {
+              "label": "箱ひげ図",
+              "patterns": [
+                "箱ひげ図"
+              ]
+            },
+            {
+              "label": "はずれ値",
+              "patterns": [
+                "外れ値|はずれ値"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "相関と回帰",
+          "minor": "相関と因果",
+          "units": [
+            "scatter-corr",
+            "causation"
+          ],
+          "terms": [
+            {
+              "label": "相関",
+              "patterns": [
+                "相関"
+              ]
+            },
+            {
+              "label": "擬相関",
+              "patterns": [
+                "擬相関|見かけ上の相関"
+              ]
+            },
+            {
+              "label": "因果関係",
+              "patterns": [
+                "因果"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "相関と回帰",
+          "minor": "回帰直線",
+          "units": [
+            "regression"
+          ],
+          "terms": [
+            {
+              "label": "最小二乗法",
+              "patterns": [
+                "最小二乗法"
+              ]
+            },
+            {
+              "label": "回帰係数",
+              "patterns": [
+                "回帰係数"
+              ]
+            },
+            {
+              "label": "予測",
+              "patterns": [
+                "予測"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "確率",
+          "minor": "確率の基礎",
+          "units": [
+            "cond-prob",
+            "prob-basic"
+          ],
+          "terms": [
+            {
+              "label": "独立な試行",
+              "patterns": [
+                "独立"
+              ]
+            },
+            {
+              "label": "条件付き確率",
+              "patterns": [
+                "条件付き確率"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "確率分布",
+          "minor": "確率変数と確率分布",
+          "units": [
+            "rv-expectation",
+            "binomial",
+            "normal",
+            "binomial-normal-approx"
+          ],
+          "terms": [
+            {
+              "label": "確率変数の平均・分散（「具体的な内容」より）",
+              "patterns": [
+                "確率変数",
+                "期待値|平均",
+                "分散"
+              ]
+            },
+            {
+              "label": "二項分布",
+              "patterns": [
+                "二項分布"
+              ]
+            },
+            {
+              "label": "正規分布",
+              "patterns": [
+                "正規分布"
+              ]
+            },
+            {
+              "label": "二項分布の正規近似",
+              "patterns": [
+                "正規分布で近似|正規近似"
+              ]
+            }
+          ]
+        },
+        {
+          "major": "統計的な推測",
+          "minor": "母平均・母比率の標本分布・区間推定・仮説検定",
+          "units": [
+            "sampling-dist",
+            "interval-est",
+            "hypothesis-test"
+          ],
+          "terms": [
+            {
+              "label": "標本平均・比率の標本分布",
+              "patterns": [
+                "標本平均",
+                "標本比率"
+              ],
+              "each": true
+            },
+            {
+              "label": "母平均・母比率の区間推定",
+              "patterns": [
+                "母平均の.{0,4}信頼区間|母平均.{0,10}区間推定",
+                "母比率の.{0,4}信頼区間|母比率.{0,10}区間推定"
+              ],
+              "each": true
+            },
+            {
+              "label": "母平均・母比率の仮説検定",
+              "patterns": [
+                "母平均.{0,20}検定|検定.{0,20}母平均",
+                "母比率.{0,20}検定|検定.{0,20}母比率"
+              ],
+              "each": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

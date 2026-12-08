@@ -1,0 +1,726 @@
+/** 資料室: 教材リスト・受験ガイド・設定とバックアップ・このサイトについて・図表ギャラリー */
+import { useEffect, useRef, useState } from 'react';
+import { APP_NAME, REPO_URL } from '../config.ts';
+import { blindVerified, course, examGuide } from '../content/index.ts';
+import type { Grade, Provider } from '../content/types.ts';
+import { isValidDateStr, toDateStr } from '../engine/dates.ts';
+import { emptyProgress, type Progress } from '../engine/model.ts';
+import { updateSettings } from '../engine/progress.ts';
+import {
+  backupFileName,
+  isEmbedded,
+  isIOS,
+  isStandalone,
+  type PersistState,
+  persistState,
+  type ProgressSummary,
+  promptInstall,
+  readFileText,
+  requestPersist,
+  saveBackupFile,
+  summarizeProgress,
+  useCanInstall,
+} from '../store/persistence.ts';
+import { exportBackup, importBackup } from '../store/storage.ts';
+import { isPersisted, replaceProgress, update, useProgress } from '../store/store.ts';
+import { typeLabel } from '../ui/common.tsx';
+import { FigureView } from '../ui/figures/Figure.tsx';
+import { useToday } from '../ui/hooks.ts';
+import { Rich } from '../ui/RichText.tsx';
+import { Ext, Link, navigate } from '../ui/router.tsx';
+
+const KIND: Record<Provider['kind'], string> = {
+  official: '公式',
+  public: '公的機関',
+  university: '大学',
+  textbook: 'Web教科書',
+  math: '数学の学び直し',
+  video: '動画',
+  interactive: '触って学ぶ',
+  practice: '問題演習・模試',
+  data: '実データ',
+};
+const TIER: Record<Provider['tier'], string> = { S: '主教材', A: '補助', B: '必要に応じて' };
+
+export function LibraryPage() {
+  const kinds = Object.keys(KIND) as Provider['kind'][];
+  const used = new Set(course.resources.links.map((l) => l.providerId));
+  const general = course.resources.links.filter((l) => l.unitIds.length === 0);
+  return (
+    <div className="stack stack--lg">
+      <div className="stack">
+        <h1 className="page-title">資料室</h1>
+        <p className="muted small">学習は「今日の一歩」から進めれば足ります。ここは、試験の手続きや教材の全体像を確かめたいときの置き場です。</p>
+      </div>
+      <nav className="card" aria-label="資料室の項目">
+        <ul className="step-list">
+          <li>
+            <div className="step-list__body">
+              <Link to={{ name: 'guide' }}>受験ガイド</Link>
+              <p className="small muted">試験の形式・申込先・当日の持ち物・公式問題集</p>
+            </div>
+          </li>
+          <li>
+            <div className="step-list__body">
+              <Link to={{ name: 'scope' }}>出題範囲との対応</Link>
+              <p className="small muted">公式の出題範囲表の用語ごとに、学ぶ単元と練習できる問題の数</p>
+            </div>
+          </li>
+          <li>
+            <div className="step-list__body">
+              <Link to={{ name: 'data' }}>設定とバックアップ</Link>
+              <p className="small muted">目標の級・1日の学習時間・受験予定日・進み具合の書き出し</p>
+            </div>
+          </li>
+          <li>
+            <div className="step-list__body">
+              <Link to={{ name: 'about' }}>このサイトについて</Link>
+              <p className="small muted">非公式である旨・問題の作り方・リンクの方針</p>
+            </div>
+          </li>
+        </ul>
+      </nav>
+
+      <section className="stack" aria-labelledby="providers">
+        <h2 className="section-title" id="providers">
+          案内している無料教材
+        </h2>
+        <p className="small muted">各単元のページで、読む順番と読みどころを付けて案内しているサイトの一覧です。内容の著作権は各サイトにあり、当サイトはリンクで案内するだけです。</p>
+        {kinds.map((k) => {
+          const ps = course.resources.providers.filter((p) => p.kind === k && used.has(p.id));
+          if (ps.length === 0) return null;
+          return (
+            <div className="card stack" key={k}>
+              <h3 className="eyebrow">{KIND[k]}</h3>
+              <ul className="stack">
+                {ps.map((p) => (
+                  <li key={p.id} className="stack" style={{ gap: 2 }}>
+                    <div className="row">
+                      <Ext href={p.url} style={{ fontWeight: 700 }}>
+                        {p.name} ↗
+                      </Ext>
+                      <span className="chip">{TIER[p.tier]}</span>
+                      {p.free !== 'free' ? <span className="chip chip--warn">{p.free === 'freemium' ? '一部有料' : '有料'}</span> : null}
+                      {p.loginRequired === 'yes' ? <span className="chip">要登録</span> : null}
+                    </div>
+                    <p className="small">{p.description}</p>
+                    <p className="small muted">運営: {p.operator}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+        {course.resources.providers.length === 0 ? <p className="notice">教材リストは準備中です。</p> : null}
+      </section>
+
+      {general.length > 0 ? (
+        <section className="card stack" aria-labelledby="general">
+          <h2 className="section-title" id="general">
+            試験全体に関わる資料・追加の演習
+          </h2>
+          <ul className="stack">
+            {general.map((l) => (
+              <li key={l.id} className="stack" style={{ gap: 2 }}>
+                <div className="row">
+                  <span className="chip">{typeLabel(l.type)}</span>
+                  <Ext href={l.url} style={{ fontWeight: 700 }}>
+                    {l.title} ↗
+                  </Ext>
+                </div>
+                <p className="small">{l.focus}</p>
+                {l.note ? <p className="small muted">{l.note}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+export function GuidePage() {
+  return (
+    <div className="stack stack--lg">
+      <div className="stack">
+        <p className="eyebrow">
+          <Link to={{ name: 'library' }}>資料室</Link>
+        </p>
+        <h1 className="page-title">受験ガイド</h1>
+        <p className="notice small">
+          {examGuide.checkedOn}時点。{examGuide.basis}
+        </p>
+      </div>
+      {examGuide.grades.map((g) => (
+        <section className="card stack" key={g.grade}>
+          <h2 className="section-title">統計検定{g.grade}級</h2>
+          <div className="table-wrap">
+            <table className="data-table">
+              <tbody>
+                {(
+                  [
+                    ['レベル', g.level],
+                    ['形式', g.format],
+                    ['問題数', g.questions],
+                    ['試験時間', g.minutes],
+                    ['合格基準', g.passLine],
+                    ['受験料', g.fee],
+                    ['持ち物', g.tools],
+                    ...(g.result ? ([['結果', g.result]] as const) : []),
+                    ...(g.scope ? ([['出題範囲', g.scope]] as const) : []),
+                  ] as const
+                ).map(([k, v]) => (
+                  <tr key={k}>
+                    <th scope="row">{k}</th>
+                    <td className="is-text">{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+      <section className="card stack">
+        <h2 className="section-title">当日までにやっておくこと</h2>
+        <ul className="bullets">
+          <li><span>本番で使う電卓を決め、模試や練習で同じ電卓を使う（平方根キーの位置に慣れておく）。</span></li>
+          <li><span>30問を60分で解くので、1問あたり平均2分。図表の読み取りは速く、計算は確実に。迷う問題は印を付けて後回しにする。</span></li>
+          <li><span>CBT方式では、パソコンの画面で問題を読み、選択肢をクリックして答える。このサイトの模試で、画面上で図表を読む感覚に慣れておく。</span></li>
+          <li><span>3級では標準正規分布表などの統計数値表が配られる。表の読み方（何の確率が載っている表か、対称性の使い方）を「正規分布」の単元で練習しておく。</span></li>
+          <li><span>出題範囲の全体は、資料室の「出題範囲との対応」で、公式の出題範囲表の用語ごとに確かめられる。</span></li>
+          <li><span>申込は試験会場ごとに行う。受験の流れ・本人確認書類・持ち込めるものは、下の公式ページで必ず確かめる。</span></li>
+        </ul>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">公式ページ</h2>
+        <ul className="stack">
+          {examGuide.links.map((l) => (
+            <li key={l.url}>
+              <Ext href={l.url}>{l.title} ↗</Ext>
+              {l.note ? <span className="small muted">（{l.note}）</span> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">買うなら、この本</h2>
+        <p className="small muted">無料教材とこのサイトだけでも学習は進められますが、本試験との難しさ・形式のずれを確かめるには公式の問題集がいちばん確実です。当サイトは書籍の販売で報酬を受け取っていません。</p>
+        <ul className="stack">
+          {examGuide.books.map((b) => (
+            <li key={b.title} className="stack" style={{ gap: 2 }}>
+              <p style={{ fontWeight: 700 }}>{b.title}</p>
+              <p className="small muted">
+                {b.publisher}・{b.price}
+              </p>
+              <p className="small">{b.note}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function ymdJa(s: string): string {
+  const [y, m, d] = s.split('-').map(Number);
+  return `${y}年${m}月${d}日`;
+}
+
+const SUMMARY_ROWS: [string, (s: ProgressSummary) => string][] = [
+  ['始めた日', (s) => s.createdOn.replaceAll('-', '/')],
+  ['最後の学習日', (s) => (s.lastStudiedOn ? s.lastStudiedOn.replaceAll('-', '/') : 'まだ')],
+  ['合格した単元', (s) => `${s.passedUnits}`],
+  ['解いた問題', (s) => `${s.answered}問`],
+  ['模試', (s) => `${s.mocks}回`],
+  ['覚えたカード', (s) => `${s.cardsLearned}枚`],
+];
+
+/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる */
+function SummaryTable({ next, current }: { next: ProgressSummary; current?: ProgressSummary }) {
+  return (
+    <div className="table-wrap">
+      <table className="data-table data-table--compare">
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">読み込む記録</th>
+            {current ? <th scope="col">いまの記録</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {SUMMARY_ROWS.map(([label, f]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{f(next)}</td>
+              {current ? <td>{f(current)}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 結果を知らせる場所。いつも置いておき、中身だけを入れ替える（あとから足した読み上げ領域は、読まれないことがあるため） */
+function Status({ text }: { text: string | null }) {
+  return (
+    <p role="status" className={text ? 'notice' : 'sr-only'}>
+      {text ?? ''}
+    </p>
+  );
+}
+
+/** この端末への保存のようす（自動保存・消えにくさ・ホーム画面に追加） */
+function DeviceStorage({ onboarded }: { onboarded: boolean }) {
+  const [state, setState] = useState<PersistState | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  const canInstall = useCanInstall();
+  const standalone = isStandalone();
+  const embedded = isEmbedded();
+  const ios = isIOS();
+  const saving = isPersisted();
+  useEffect(() => {
+    let alive = true;
+    void persistState().then((s) => alive && setState(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ask = async () => {
+    const s = await requestPersist();
+    setState(s);
+    setResult(
+      s === 'persisted'
+        ? '認められました。このサイトのデータは消えにくくなりました。'
+        : '今回は認められませんでした。Chrome や Safari では、ブラウザが自動で決めます（ホーム画面に追加したり、よく使ったりしていると認められやすくなります）。Firefox では、確認の画面で「許可」を選ぶと認められます。ファイルへの保存もしておくと確実です。',
+    );
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="dev">
+      <h2 className="section-title" id="dev">
+        この端末への保存
+      </h2>
+      {saving ? (
+        <p className="small">
+          進み具合は、問題に答えるたびにこの端末のブラウザへ自動で保存しています。サーバーには送っていません。データは小さい（数十KB）ので、容量の心配はありません。なお、プライベートブラウズ（シークレットモード）で開いているときは、そのウインドウを閉じると消えてしまうので、ふだんのウインドウで開いてください。
+        </p>
+      ) : (
+        <p className="notice notice--warn">
+          いまこの端末には保存できていません（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。このままだと画面を閉じると進み具合が消えてしまいます。
+          {onboarded ? '上の「ファイルに保存」で書き出しておいてください。' : ''}
+        </p>
+      )}
+
+      {state === 'persisted' ? (
+        <p className="notice notice--accent" id="persist-status">
+          消えにくい保存になっています。ブラウザが空き容量の整理をしても、このサイトのデータは残されます。
+        </p>
+      ) : state === 'best-effort' ? (
+        <div className="stack" id="persist-status">
+          <p className="small muted">いまは「ふつうの保存」です。端末の空き容量が少なくなったときなどに、ブラウザがデータを消すことがあります。</p>
+          <button type="button" className="btn" onClick={() => void ask()}>
+            データを消さないようブラウザに頼む
+          </button>
+        </div>
+      ) : null}
+      <Status text={result} />
+
+      {standalone ? (
+        <p className="small muted">ホーム画面に追加したアプリとして開いています。</p>
+      ) : embedded ? (
+        <p className="notice" id="embedded-note">
+          いまは、ほかのページ（claude.ai のプレビューなど）に埋め込まれた表示で開いています。この表示のままホーム画面に追加しても、アプリとしては開けません。ホーム画面に追加するときは、公開したサイトをブラウザで直接開いてから追加してください。
+        </p>
+      ) : (
+        <>
+          {canInstall ? (
+            <button type="button" className="btn" onClick={() => void promptInstall()}>
+              アプリとしてホーム画面に追加
+            </button>
+          ) : null}
+          <details>
+            <summary>ホーム画面に追加すると、さらに消えにくくなります</summary>
+            <div className="stack small">
+              <p>
+                Safari などは、サイトを<strong>7日ほど開かないと、そのサイトのデータを消すことがあります</strong>。ホーム画面に追加したアプリはこの対象外です。追加するとオフラインでも開けます。
+              </p>
+              <ul className="bullets">
+                <li>iPhone（Safari）: 画面下の共有ボタン、または画面下の「…」→「共有」→ 一覧を下へ送って「ホーム画面に追加」→「Webアプリとして開く」が出たらオンのまま「追加」</li>
+                <li>iPad（Safari）: 画面上の共有ボタン（見当たらないときは「…」→「共有」）→「ホーム画面に追加」→「Webアプリとして開く」が出たらオンのまま「追加」</li>
+                <li>Android（Chrome）: 右上のメニュー →「ホーム画面に追加」または「アプリをインストール」</li>
+                <li>パソコン（Chrome・Edge）: アドレスバー右端のインストールのボタン</li>
+              </ul>
+              {ios ? (
+                <p className="notice">
+                  iPhone・iPadでは、ホーム画面のアプリとSafariとで保存場所が別になります。
+                  {onboarded
+                    ? 'いまの進み具合を引き継ぐには、先にこのページの「ファイルに保存」で書き出し、ホーム画面のアプリを開いてから「ファイルから復元」してください。'
+                    : 'ホーム画面に追加して使うときは、追加したアプリでこのページを開いてから、バックアップのファイルを選んでください。'}
+                </p>
+              ) : null}
+            </div>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+type At = 'file' | 'copy' | 'text';
+
+export function DataPage() {
+  const p = useProgress();
+  const today = useToday();
+  const onboarded = p.settings.onboarded;
+  const [text, setText] = useState('');
+  const [message, setMessage] = useState<{ text: string; at: At } | null>(null);
+  const [asking, setAsking] = useState<'reset' | null>(null);
+  const [pending, setPending] = useState<{ next: Progress; from: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const restoreBtnRef = useRef<HTMLButtonElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const backup = exportBackup(p);
+  const fileName = backupFileName(today);
+
+  const say = (t: string, at: At) => setMessage({ text: t, at });
+  const statusAt = (at: At) => <Status text={message?.at === at ? message.text : null} />;
+  const markBackedUp = () => update((prev) => ({ ...prev, lastBackupOn: today }));
+
+  // 読み込んだら確認の枠を画面に出し、フォーカスを移す（スマホではタブバーの下に隠れることがあるため）。
+  // 「置き換える」ではなく枠に移すので、Enter の押し間違いで置き換わることはない。
+  useEffect(() => {
+    const el = confirmRef.current;
+    if (!pending || !el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+  }, [pending]);
+
+  const saveFile = async () => {
+    setMessage(null);
+    const r = await saveBackupFile(backup, fileName);
+    if (r === 'downloaded') {
+      markBackedUp();
+      say(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`, 'file');
+    } else if (r === 'shared') {
+      markBackedUp();
+      say(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`, 'file');
+    } else if (r === 'cancelled') {
+      say('保存をやめました。', 'file');
+    } else {
+      say('ファイルに保存できませんでした。下の「文字列でコピー・貼り付けする」を使ってください。', 'file');
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(backup);
+      setCopied(true);
+      markBackedUp();
+    } catch {
+      (document.getElementById('backup-out') as HTMLTextAreaElement | null)?.select();
+      setCopied(false);
+      say('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。', 'copy');
+    }
+  };
+
+  /** 読み込んだ内容を確かめて、置き換えるかどうかを聞く */
+  const offer = (raw: string, from: string) => {
+    const at: At = from === 'text' ? 'text' : 'file';
+    const next = importBackup(raw);
+    if (!next) {
+      setPending(null);
+      say(
+        from === 'text'
+          ? '読み込めませんでした。バックアップの文字列を、最初の { から最後の } まで貼り付けてください。'
+          : '読み込めませんでした。このサイトの「ファイルに保存」で書き出したファイル（michishirube-backup-….json）を選んでください。',
+        at,
+      );
+      return;
+    }
+    setMessage(null);
+    setPending({ next, from });
+  };
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      offer(await readFileText(file), file.name);
+    } catch {
+      say('ファイルを読み込めませんでした。', 'file');
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  /** 確認の枠を閉じる前に、フォーカスを始めた場所へ戻す */
+  const backToStart = (from: string) => (from === 'text' ? textRef.current : restoreBtnRef.current)?.focus();
+
+  const doImport = () => {
+    if (!pending) return;
+    const { next, from } = pending;
+    replaceProgress({ ...next, lastBackupOn: today });
+    setPending(null);
+    if (from === 'text') setText('');
+    if (!onboarded) {
+      navigate({ name: 'home' });
+      return;
+    }
+    backToStart(from);
+    say('バックアップから復元しました。', from === 'text' ? 'text' : 'file');
+  };
+
+  const cancel = () => {
+    if (pending) backToStart(pending.from);
+    setPending(null);
+  };
+
+  const source = pending ? (pending.from === 'text' ? '貼り付けたバックアップ' : `「${pending.from}」`) : '';
+  const confirmBox = pending ? (
+    <div className="notice notice--warn stack" id="restore-confirm" ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="restore-confirm-title">
+      <p id="restore-confirm-title">
+        <strong>{onboarded ? `いまの進み具合を、${source}の内容で置き換えます。` : `${source}の記録で続きを始めます。`}</strong>
+      </p>
+      {onboarded ? <p>いまの記録は消えます。残しておきたいときは、先に「ファイルに保存」してください。</p> : null}
+      <SummaryTable next={summarizeProgress(pending.next)} current={onboarded ? summarizeProgress(p) : undefined} />
+      <div className="row">
+        <button type="button" className="btn btn--primary" onClick={doImport}>
+          {onboarded ? '置き換える' : 'この記録で始める'}
+        </button>
+        <button type="button" className="btn" onClick={cancel}>
+          やめる
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <div className="stack stack--lg">
+      <div className="stack">
+        <p className="eyebrow">{onboarded ? <Link to={{ name: 'library' }}>資料室</Link> : <Link to={{ name: 'home' }}>はじめに戻る</Link>}</p>
+        <h1 className="page-title">{onboarded ? '設定とバックアップ' : 'バックアップから続きを始める'}</h1>
+      </div>
+
+      <section className="card stack" aria-labelledby="bk">
+        <h2 className="section-title" id="bk">
+          {onboarded ? 'バックアップ（ファイルに保存）' : 'バックアップのファイルを選ぶ'}
+        </h2>
+        <p className="small muted">
+          {onboarded
+            ? 'ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。'
+            : '前の端末やブラウザの「設定とバックアップ」で保存したファイル（michishirube-backup-….json）を選んでください。中身を確かめてから始めます。'}
+        </p>
+        {onboarded ? (
+          <div className="row">
+            <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
+              ファイルに保存
+            </button>
+            <button type="button" className="btn" ref={restoreBtnRef} onClick={() => fileRef.current?.click()}>
+              ファイルから復元
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn--primary btn--block" ref={restoreBtnRef} onClick={() => fileRef.current?.click()}>
+            ファイルを選ぶ
+          </button>
+        )}
+        {isEmbedded() ? <p className="small muted">埋め込まれた表示（claude.ai のプレビューなど）では、ファイルの保存や読み込みが止められていることがあります。うまくいかないときは、下の「文字列で…」を使ってください。</p> : null}
+        <input ref={fileRef} id="restore-file" className="sr-only" type="file" accept=".json,application/json,text/plain" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickFile(e.target.files?.[0])} />
+        {onboarded ? <p className="small muted">{p.lastBackupOn ? `最後にバックアップした日: ${ymdJa(p.lastBackupOn)}` : 'まだバックアップしていません。'}</p> : null}
+        {pending && pending.from !== 'text' ? confirmBox : null}
+        {statusAt('file')}
+
+        <details>
+          <summary>{onboarded ? '文字列でコピー・貼り付けする（ファイルが使えないとき）' : '文字列を貼り付けて始める（ファイルが使えないとき）'}</summary>
+          <div className="stack">
+            {onboarded ? (
+              <>
+                <div className="field">
+                  <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
+                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markBackedUp} />
+                </div>
+                <button type="button" className="btn" onClick={() => void copy()}>
+                  {copied ? 'コピーしました' : 'バックアップをコピー'}
+                </button>
+                {statusAt('copy')}
+              </>
+            ) : null}
+            <div className="field">
+              <label htmlFor="backup-in">文字列から復元する</label>
+              <textarea className="input" id="backup-in" ref={textRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="保存しておいた文字列を貼り付け" />
+            </div>
+            {pending?.from === 'text' ? (
+              confirmBox
+            ) : (
+              <button type="button" className="btn" disabled={!text.trim()} onClick={() => offer(text, 'text')}>
+                復元する
+              </button>
+            )}
+            {statusAt('text')}
+          </div>
+        </details>
+      </section>
+
+      {onboarded ? (
+      <section className="card stack" aria-labelledby="set">
+        <h2 className="section-title" id="set">
+          学習の設定
+        </h2>
+        <div className="field">
+          <span className="label">目標の級</span>
+          <div className="segmented" role="radiogroup" aria-label="目標の級">
+            {([4, 3] as Grade[]).map((g) => (
+              <label key={g}>
+                <input type="radio" name="goal" id={`set-goal-${g}`} checked={p.settings.goal === g} onChange={() => update((prev) => updateSettings(prev, { goal: g }))} />
+                <span>{g}級まで</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span className="label">1日の学習時間</span>
+          <div className="segmented" role="radiogroup" aria-label="1日の学習時間">
+            {[20, 40, 60, 90].map((m) => (
+              <label key={m}>
+                <input type="radio" name="minutes" id={`set-min-${m}`} checked={p.settings.minutesPerDay === m} onChange={() => update((prev) => updateSettings(prev, { minutesPerDay: m }))} />
+                <span>{m}分</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="set-exam">受験予定日（空欄で未定）</label>
+          <input
+            className="input"
+            id="set-exam"
+            type="date"
+            value={p.settings.examDate ?? ''}
+            onChange={(e) => update((prev) => updateSettings(prev, { examDate: isValidDateStr(e.target.value) ? e.target.value : undefined }))}
+          />
+        </div>
+      </section>
+      ) : null}
+
+      <DeviceStorage onboarded={onboarded} />
+
+      {onboarded ? (
+      <section className="card stack" aria-labelledby="reset">
+        <h2 className="section-title" id="reset">
+          最初からやり直す
+        </h2>
+        {asking === 'reset' ? (
+          <div className="notice notice--warn stack">
+            <p>すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。消す前に「ファイルに保存」しておけば、あとで戻せます。</p>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn--danger"
+                onClick={() => {
+                  replaceProgress(emptyProgress(toDateStr(new Date())));
+                  setAsking(null);
+                  navigate({ name: 'home' });
+                }}
+              >
+                すべて消す
+              </button>
+              <button type="button" className="btn" onClick={() => setAsking(null)}>
+                やめる
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn btn--danger" onClick={() => setAsking('reset')}>
+            進み具合をすべて消す
+          </button>
+        )}
+      </section>
+      ) : null}
+    </div>
+  );
+}
+
+export function AboutPage() {
+  const units = course.content.size;
+  const questions = course.questions.size;
+  const verified = [...course.content.keys()].filter((id) => blindVerified[id]).length;
+  return (
+    <div className="stack stack--lg">
+      <div className="stack">
+        <p className="eyebrow">
+          <Link to={{ name: 'library' }}>資料室</Link>
+        </p>
+        <h1 className="page-title">このサイトについて</h1>
+      </div>
+      <section className="card stack">
+        <h2 className="section-title">非公式の学習支援サイトです</h2>
+        <p>
+          {APP_NAME}は、個人が作成した非公式の学習支援サイトです。「統計検定」は一般財団法人統計質保証推進協会の登録商標です。当サイトは同協会・日本統計学会・試験の運営会社とは関係がなく、公認・推薦も受けていません。試験の内容・日程・料金は、必ず公式サイトで確認してください。
+        </p>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">何をするサイトか</h2>
+        <ul className="bullets">
+          <li><span>公式の出題範囲表をもとに、学ぶ内容を小さな単元に分け、学ぶ順番を決めています。</span></li>
+          <li><span>各単元で、無料で読める外部教材を1本選び、読みどころを添えて案内します。教材の本文は転載せず、リンクで案内するだけです。</span></li>
+          <li><span>読んだかどうかではなく、確認テストに合格したかどうかで先へ進みます。翌日以降の「定着チェック」に通って、はじめて定着とみなします。</span></li>
+          <li><span>間違えた問題は1日後・3日後・7日後に出し直します。模試は、練習では出さない専用の問題から出します。</span></li>
+        </ul>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">問題と要点について</h2>
+        <p>
+          現在 <b className="num">{units}</b> 単元・<b className="num">{questions}</b> 問を収録しています。このほか、計算問題は <b className="num">{course.generators.size}</b> 種類の「類題」を、数値を変えて何問でも作れます（正答はプログラムで計算し、誤答はよくある取り違えから作ります。模試には使いません）。問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは架空です）。
+        </p>
+        <p>
+          作成にはAIを使い、数値が絡む問題は作成時にプログラムで再計算しています。正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、統計の専門家による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら公式テキストで確かめ、各問題の「誤りを報告」から知らせてください。
+        </p>
+        <p className="small muted">定義の統一: 分散・標準偏差は n で割る定義、四分位数は高校数学Iの方式を使っています。外部教材の中には定義が異なるものがあります。</p>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">データの扱い</h2>
+        <p>登録は不要です。進み具合はお使いの端末のブラウザにだけ保存され、外部には送信しません。アクセス解析や広告は入れていません。外部教材のリンクを開いた先では、各サイトの方針が適用されます。</p>
+      </section>
+      <section className="card stack">
+        <h2 className="section-title">誤りの報告・ソースコード</h2>
+        <p>
+          <Ext href={`${REPO_URL}/issues`}>問題・リンクの誤りを報告する ↗</Ext>
+        </p>
+        <p className="small muted">
+          数式の表示に KaTeX、画面に React を使っています（どちらも MIT ライセンス）。<Link to={{ name: 'figures' }}>図表の一覧（作成者向け）</Link>
+        </p>
+      </section>
+    </div>
+  );
+}
+
+/** 作成者向け: すべての図表を並べて、表示崩れがないかを目で確かめる */
+export function FiguresPage() {
+  return (
+    <div className="stack stack--lg">
+      <h1 className="page-title">図表の一覧（作成者向け）</h1>
+      {course.curriculum.units.map((u) => {
+        const c = course.content.get(u.id);
+        if (!c) return null;
+        const figs = [
+          ...(c.lesson.example.figure ? [{ id: `${u.id}（例題）`, stem: c.lesson.example.problem, figure: c.lesson.example.figure }] : []),
+          ...c.questions.filter((q) => q.figure).map((q) => ({ id: q.id, stem: q.stem, figure: q.figure! })),
+        ];
+        if (figs.length === 0) return null;
+        return (
+          <section key={u.id} className="stack" data-unit={u.id}>
+            <h2 className="section-title">{u.title}</h2>
+            {figs.map((f) => (
+              <div key={f.id} className="card stack" data-figure={f.id}>
+                <p className="eyebrow num">{f.id}</p>
+                <Rich text={f.stem} className="small" />
+                <FigureView figure={f.figure} />
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
