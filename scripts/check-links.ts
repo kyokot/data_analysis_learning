@@ -1,16 +1,17 @@
 /**
- * 外部教材リンクの生存確認。content/resources.json と content/exam-guide.json の URL を取得し、
+ * 外部教材リンクの生存確認。すべての資格の content/<資格>/resources.json と exam-guide.json の URL を取得し、
  * HTTP ステータスとページの <title> を一覧にする。
  *
- *   npm run check:links            すべて確認（失敗があれば終了コード 1）
- *   npm run check:links -- --json  結果を JSON で出力
+ *   npm run check:links                              すべて確認（失敗があれば終了コード 1）
+ *   npm run check:links -- --json                    結果を JSON で出力
+ *   npm run check:links -- --qualification toukei    1 つの資格だけ確認
  *
  * リンク切れは必ず起こるので、CI で定期的に実行して早く気づけるようにする。
  * ステータスだけでなく title も出すのは、URL が生きていても中身が入れ替わることがあるため。
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { contentRoot } from './lib/load-content.ts';
+import { contentDir, qualificationIds } from './lib/load-content.ts';
 
 interface Target {
   id: string;
@@ -26,17 +27,38 @@ interface Result extends Target {
 
 const UA = 'Mozilla/5.0 (compatible; link-check; +https://github.com/)';
 
+/** 確認する資格（--qualification <id> があればその 1 つ、無ければすべて） */
+function selectedQualifications(): string[] {
+  const known = qualificationIds();
+  const i = process.argv.indexOf('--qualification');
+  const id = i >= 0 ? process.argv[i + 1] : undefined;
+  if (id === undefined) return known;
+  if (!known.includes(id)) {
+    console.error(`資格が見つかりません: ${id}（あるのは ${known.join(', ')}）`);
+    process.exit(2);
+  }
+  return [id];
+}
+
+function readJson<T>(path: string, fallback: T): T {
+  return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : fallback;
+}
+
 function targets(): Target[] {
-  const res = JSON.parse(readFileSync(join(contentRoot, 'resources.json'), 'utf8')) as {
-    providers: { id: string; name: string; url: string }[];
-    links: { id: string; title: string; url: string }[];
-  };
-  const guide = JSON.parse(readFileSync(join(contentRoot, 'exam-guide.json'), 'utf8')) as { links: { title: string; url: string }[] };
-  const all: Target[] = [
-    ...res.providers.map((p) => ({ id: `provider:${p.id}`, title: p.name, url: p.url })),
-    ...res.links.map((l) => ({ id: l.id, title: l.title, url: l.url })),
-    ...guide.links.map((l, i) => ({ id: `guide:${i + 1}`, title: l.title, url: l.url })),
-  ];
+  const all: Target[] = [];
+  // id の先頭に資格の id を付ける（例: toukei/provider:estat）
+  for (const q of selectedQualifications()) {
+    const res = readJson<{ providers: { id: string; name: string; url: string }[]; links: { id: string; title: string; url: string }[] }>(
+      join(contentDir(q), 'resources.json'),
+      { providers: [], links: [] },
+    );
+    const guide = readJson<{ links: { title: string; url: string }[] }>(join(contentDir(q), 'exam-guide.json'), { links: [] });
+    all.push(
+      ...res.providers.map((p) => ({ id: `${q}/provider:${p.id}`, title: p.name, url: p.url })),
+      ...res.links.map((l) => ({ id: `${q}/${l.id}`, title: l.title, url: l.url })),
+      ...guide.links.map((l, i) => ({ id: `${q}/guide:${i + 1}`, title: l.title, url: l.url })),
+    );
+  }
   const seen = new Set<string>();
   return all.filter((t) => {
     const key = t.url.split('#')[0]!;
@@ -95,7 +117,7 @@ async function main() {
     console.log(JSON.stringify(results, null, 1));
   } else {
     for (const r of results) {
-      console.log(`${r.ok ? (r.status === 200 ? 'ok  ' : 'warn') : 'FAIL'} ${String(r.status).padEnd(5)} ${r.id.padEnd(24)} ${r.url}`);
+      console.log(`${r.ok ? (r.status === 200 ? 'ok  ' : 'warn') : 'FAIL'} ${String(r.status).padEnd(5)} ${r.id.padEnd(32)} ${r.url}`);
       console.log(`       登録名: ${r.title}`);
       console.log(`       title : ${r.pageTitle || '（取得できず）'}${r.finalUrl !== r.url.split('#')[0] ? `  → ${r.finalUrl}` : ''}`);
     }

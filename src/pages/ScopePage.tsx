@@ -1,13 +1,29 @@
 /** 出題範囲との対応: 公式の出題範囲表の用語ごとに、どの単元で扱い、何問練習できるかを示す */
 import { useMemo } from 'react';
 import { course, scope } from '../content/index.ts';
-import { coverageLevel, termCoverage } from '../content/scope.ts';
+import { coverageLevel, termCoverage, type ScopeData } from '../content/scope.ts';
 import { unitProgress } from '../engine/model.ts';
 import { isDone } from '../engine/planner.ts';
 import { useProgress } from '../store/store.ts';
 import { Ext, Link } from '../ui/router.tsx';
 
 export function ScopePage() {
+  // 出題範囲表との対応を持たない資格では、表を出さない
+  if (!scope) {
+    return (
+      <div className="stack">
+        <p className="eyebrow">
+          <Link to={{ name: 'library' }}>資料室</Link>
+        </p>
+        <h1 className="page-title">出題範囲との対応</h1>
+        <p className="muted">この資格には、出題範囲との対応表はありません。</p>
+      </div>
+    );
+  }
+  return <ScopeTable scope={scope} />;
+}
+
+function ScopeTable({ scope }: { scope: ScopeData }) {
   const p = useProgress();
   const grades = p.settings.goal === 3 ? scope.grades : scope.grades.filter((g) => g.grade === 4);
   const table = useMemo(

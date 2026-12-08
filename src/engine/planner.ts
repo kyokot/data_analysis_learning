@@ -3,7 +3,7 @@
  *
  *   1. 今日の復習（定着チェック・間違えた問題の出し直し）
  *   2. 学習中の単元の続き
- *   3. 4級コースを終えた直後の 4級模試（3級が目標の人には腕試しとして）
+ *   3. 下の級の範囲を終えた直後の、その級の模試（統計検定で 3級が目標の人には、4級模試を腕試しとして）
  *   4. 次の単元
  *   5. すべての単元を終えたら、目標の級の模試 → 弱点の補強 → 受験の目安
  */
@@ -11,7 +11,7 @@ import type { Grade, MockBlueprint, Unit } from '../content/types.ts';
 import { addDays, diffDays, type DateStr } from './dates.ts';
 import { RULES, gradeUnits, lookup, routeUnits, unitProgress, type Course, type MockResult, type Progress } from './model.ts';
 import type { Rng } from './rng.ts';
-import { buildReview, reviewQuestionCount, type ReviewPlan } from './select.ts';
+import { buildReview, mockAvailable, reviewQuestionCount, type ReviewPlan } from './select.ts';
 
 export type Step =
   | { kind: 'review'; plan: ReviewPlan; questions: number }
@@ -61,10 +61,11 @@ export function planToday(course: Course, p: Progress, today: DateStr, rng: Rng)
   const learning = route.find((u) => unitProgress(p, u.id).status === 'learning');
   if (learning) steps.push({ kind: 'unit', unitId: learning.id, phase: 'continue' });
 
-  if (goal === 3 && blueprintFor(course, 4)) {
-    const g4 = gradeUnits(course, 4).filter((u) => course.content.has(u.id));
-    if (g4.length > 0 && g4.every((u) => isDone(p, u.id)) && !latestMock(p, 4)) {
-      steps.push({ kind: 'mock', grade: 4, reason: 'milestone' });
+  // 目標より下の級の模試: その級の単元をすべて終えたら、腕試しとして 1 回だけ勧める
+  for (const m of course.curriculum.mocks.filter((b) => b.grade > goal)) {
+    const lower = gradeUnits(course, m.grade).filter((u) => course.content.has(u.id));
+    if (lower.length > 0 && lower.every((u) => isDone(p, u.id)) && !latestMock(p, m.grade) && mockAvailable(course, m)) {
+      steps.push({ kind: 'mock', grade: m.grade, reason: 'milestone' });
     }
   }
 
@@ -74,15 +75,17 @@ export function planToday(course: Course, p: Progress, today: DateStr, rng: Rng)
   if (route.length > 0 && route.every((u) => isDone(p, u.id))) {
     const bp = blueprintFor(course, goal);
     const last = latestMock(p, goal);
+    // 問題がそろっていない模試は勧めない
+    const available = !!bp && mockAvailable(course, bp);
     if (bp && !last) {
-      steps.push({ kind: 'mock', grade: goal, reason: 'first' });
+      if (available) steps.push({ kind: 'mock', grade: goal, reason: 'first' });
     } else if (bp && last) {
       if (mockPercent(last) >= bp.safeLine) {
         steps.push({ kind: 'ready', grade: goal });
       } else {
         const weak = missedUnits(course, last);
         if (weak.length) steps.push({ kind: 'weak', grade: goal, unitIds: weak });
-        steps.push({ kind: 'mock', grade: goal, reason: 'retry' });
+        if (available) steps.push({ kind: 'mock', grade: goal, reason: 'retry' });
       }
     }
   }

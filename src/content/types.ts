@@ -3,8 +3,12 @@
  * 実体は content/ 以下の JSON。スキーマ検証は src/content/schema.ts が行う。
  */
 
-/** 統計検定の級。3級の範囲は4級の範囲を含む。 */
-export type Grade = 4 | 3;
+/**
+ * 級（出題範囲の段階）。数字が小さいほど上の級で、上の級の範囲は下の級の範囲を含む
+ * （統計検定なら 4 と 3。3級の範囲は4級の範囲を含む）。段階が 1 つだけの資格は、すべて同じ数字にする。
+ * 使える数字と画面に出す名前は、資格ごとの qualification.json の goals で決める。
+ */
+export type Grade = number;
 
 /**
  * 簡易マークアップ付きテキスト。
@@ -15,16 +19,8 @@ export type Grade = 4 | 3;
  */
 export type RichText = string;
 
-export type DomainId =
-  | 'math'
-  | 'survey'
-  | 'graphs'
-  | 'summary'
-  | 'relation'
-  | 'timeseries'
-  | 'probability'
-  | 'distribution'
-  | 'inference';
+/** 分野の id（英小文字で始まる英数字とハイフン）。資格ごとの curriculum.json の domains で決める */
+export type DomainId = string;
 
 export interface Domain {
   id: DomainId;
@@ -37,7 +33,7 @@ export interface Stage {
   description: string;
   /** このステージの主な対象級 */
   grade: Grade;
-  /** true のステージは学習ルートに含めない補習（数学の学び直し）。必要な単元の直前に案内する */
+  /** true のステージは学習ルートに含めない補習（統計検定では数学の学び直し）。必要な単元の直前に案内する */
   support?: boolean;
 }
 
@@ -50,7 +46,7 @@ export interface Unit {
   domain: DomainId;
   /** 先に習得しておくべき単元 */
   prerequisites: string[];
-  /** この単元の直前に確認しておくとよい補習単元（数学） */
+  /** この単元の直前に確認しておくとよい補習単元（support: true のステージの単元） */
   refreshers?: string[];
   /** 「〜できる」の形の到達目標 */
   goals: RichText[];
@@ -62,14 +58,22 @@ export interface Unit {
 
 export interface MockBlueprint {
   grade: Grade;
+  /** 画面に出す模試の名前（例: 宅建試験）。無ければ目標の名前を使う */
+  label?: string;
   questions: number;
   minutes: number;
-  /** 合格基準（100点満点） */
+  /** 合格基準（正答率 %。100点満点の試験ならそのまま点数） */
   passLine: number;
   /** 安全圏の目安（%） */
   safeLine: number;
+  /** 合格基準が年ごとに変わる試験での、合格点の幅（questions 問中の点数） */
+  passRange?: { min: number; max: number };
+  /** 合格基準についての補足（画面にそのまま出す文） */
+  passNote?: string;
+  /** 'domain' のとき、模試の問題を domains に書いた分野の順（本試験の出題順）に並べる。無ければ学習順 */
+  order?: 'domain';
   /** 分野ごとの出題数（合計が questions と一致する） */
-  domains: Partial<Record<DomainId, number>>;
+  domains: Record<DomainId, number>;
 }
 
 export interface Curriculum {
@@ -377,4 +381,101 @@ export interface ResourceLink {
 export interface ResourceCatalog {
   providers: Provider[];
   links: ResourceLink[];
+}
+
+/* ---------- 受験ガイド ---------- */
+
+export interface ExamGuide {
+  checkedOn: string;
+  basis: string;
+  grades: {
+    grade: Grade;
+    level: string;
+    format: string;
+    questions: string;
+    minutes: string;
+    passLine: string;
+    fee: string;
+    tools: string;
+    result?: string;
+    scope?: string;
+  }[];
+  links: { title: string; url: string; note?: string }[];
+  books: { title: string; publisher: string; price: string; note: string }[];
+}
+
+/* ---------- 資格 ---------- */
+
+/** 資格の id（content/<id>/ のフォルダ名） */
+export type QualificationId = 'toukei' | 'takken';
+
+/** ready = 公開中 / draft = 作成中として公開 / hidden = 公開前（一覧に出さない） */
+export type QualificationStatus = 'ready' | 'draft' | 'hidden';
+
+/** 目標にできる級（段階が 1 つだけの資格は 1 つだけ書く） */
+export interface QualificationGoal {
+  grade: Grade;
+  /** 画面に出す名前（例: 4級） */
+  label: string;
+  /** 目標を選ぶ画面に添える一言（例: 中学卒業程度） */
+  hint?: string;
+}
+
+/** 資格ごとに変わる画面の文（カリキュラムと受験ガイドに入らないもの） */
+export interface QualificationTexts {
+  /** 最初の設定: 目標の選び方の補足（目標が 1 つだけの資格では書かない） */
+  goalNote?: string;
+  /** 最初の設定: 受験予定日の補足 */
+  examDateNote: string;
+  /** 最初の設定: 試験の実施団体とは関係がないことを伝える一文 */
+  unofficialNote: string;
+  /** 模試を始める前の注意（時計の注意のあとに並べる） */
+  mockTips: string[];
+  /** 受験ガイドの「当日までにやっておくこと」 */
+  guideTips: string[];
+  /** 「このサイトについて」に添える、教材の作りの補足 */
+  aboutNotes: string[];
+  /** 外部の模試・問題集の得点を記録するときの、名前の初期値 */
+  externalLabel: string;
+  /** フッターに出す、商標と非公式であることの一文 */
+  trademark: string;
+}
+
+/** 教材の量の決まり（1 単元あたり）。資格ごとに qualification.json の rules で変えられる */
+export interface ContentRules {
+  /** 通常の単元: 確認テスト・復習用（practice）の問題数の下限 */
+  practiceMin: number;
+  /** 通常の単元: 模試専用（exam）の問題数の下限。級ごとに変えるときは { "4": 5, "3": 4 } の形 */
+  examMin: number | Record<string, number>;
+  /** 補習の単元（模試には出さない）: practice の問題数の下限 */
+  supportPracticeMin: number;
+  /** 暗記カードの枚数の下限と上限 */
+  cardMin: number;
+  cardMax: number;
+}
+
+/** 資格の設定（content/<id>/qualification.json）。小さいので、選ぶ前からアプリ本体に入れておく */
+export interface QualificationManifest {
+  id: QualificationId;
+  /** 資格の名前（例: 統計検定4級・3級） */
+  name: string;
+  /** 短い名前（例: 統計検定）。目標の名前の前に付けて「統計検定3級」のように使う */
+  shortName: string;
+  /** この資格を選んでいるときのサイトの名前（例: 統計みちしるべ） */
+  appName: string;
+  tagline: string;
+  status: QualificationStatus;
+  /** 作成中（draft）のときに添える説明 */
+  draftNote?: string;
+  /** 目標にできる級（上の級ほど grade が小さい） */
+  goals: QualificationGoal[];
+  /** 最初に選ばれている目標 */
+  defaultGoal: Grade;
+  /** 教材が基づく法令の基準日（法律の試験のみ） */
+  lawAsOf?: string;
+  /** 非公式であること・商標についての説明（「このサイトについて」に出す） */
+  disclaimer: string;
+  texts: QualificationTexts;
+  /** 教材の量の決まりのうち、既定値と違うもの */
+  rules?: Partial<ContentRules>;
 }

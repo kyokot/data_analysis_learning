@@ -3,7 +3,7 @@ import { buildCourse, type Course } from '../src/engine/model.ts';
 import { choicesFrom, int } from '../src/generators/kit.ts';
 import type { QuestionGenerator } from '../src/generators/types.ts';
 
-function questions(unitId: string, grade: 4 | 3, practice: number, exam: number): Question[] {
+function questions(unitId: string, grade: number, practice: number, exam: number): Question[] {
   return Array.from({ length: practice + exam }, (_, i) => ({
     id: `${unitId}-q${String(i + 1).padStart(2, '0')}`,
     grade,
@@ -89,4 +89,45 @@ export function fixtureCourse(opts: { withGenerators?: boolean } = {}): Course {
     { unitId: 'b2', lesson, questions: questions('b2', 3, 8, 4) },
   ];
   return buildCourse(curriculum, contents, { providers: [], links: [] }, opts.withGenerators ? [addGen] : [], [deck('a1', 6), deck('a2', 6), deck('b1', 12)]);
+}
+
+/**
+ * 級が 1 つだけの小さなコース（宅建のような資格）。補習なし・模試は 1 つ。
+ * 学習順は「宅建業法（g1, g2）→ 権利関係（k1）」、模試の出題順は「権利関係 → 宅建業法」（order: 'domain'）。
+ * missing に書いた単元は、教材がまだ無いものとして作る。
+ */
+export function oneGradeCourse(opts: { missing?: string[] } = {}): Course {
+  const curriculum: Curriculum = {
+    domains: [
+      { id: 'kenri', title: '権利関係' },
+      { id: 'gyoho', title: '宅建業法' },
+    ],
+    stages: [
+      { id: 't1', title: '宅建業法', description: 'd', grade: 1 },
+      { id: 't2', title: '権利関係', description: 'd', grade: 1 },
+    ],
+    units: [
+      { id: 'g1', stageId: 't1', title: '免許', grade: 1, domain: 'gyoho', prerequisites: [], goals: ['g'], minutes: 30, official: 'o' },
+      { id: 'g2', stageId: 't1', title: '重要事項の説明', grade: 1, domain: 'gyoho', prerequisites: ['g1'], goals: ['g'], minutes: 30, official: 'o' },
+      { id: 'k1', stageId: 't2', title: '代理', grade: 1, domain: 'kenri', prerequisites: [], goals: ['g'], minutes: 30, official: 'o' },
+    ],
+    mocks: [
+      {
+        grade: 1,
+        label: '宅建試験',
+        questions: 6,
+        minutes: 12,
+        passLine: 70,
+        safeLine: 76,
+        passRange: { min: 4, max: 5 },
+        passNote: '合格基準は年ごとに決まります。',
+        order: 'domain',
+        domains: { kenri: 2, gyoho: 4 },
+      },
+    ],
+  };
+  const contents: UnitContent[] = ['g1', 'g2', 'k1']
+    .filter((id) => !(opts.missing ?? []).includes(id))
+    .map((id) => ({ unitId: id, lesson, questions: questions(id, 1, 8, 3) }));
+  return buildCourse(curriculum, contents, { providers: [], links: [] });
 }

@@ -1,16 +1,26 @@
 /**
- * 公式の出題範囲表との対応の検査。
+ * 公式の出題範囲表との対応の検査（出題範囲表との対応を持つ資格だけ。いまは統計検定）。
  * 出題範囲表のすべての用語について、対応する単元の要点か問題のどこかで扱っていることを確かめる。
  * 一覧を見るには: npx vitest run tests/scope.test.ts --reporter=verbose
  */
 import { describe, expect, it } from 'vitest';
-import scopeJson from '../content/scope.json';
-import { course } from '../src/content/index.ts';
-import { coverageLevel, termCoverage, type ScopeData } from '../src/content/scope.ts';
+import { coverageLevel, termCoverage } from '../src/content/scope.ts';
+import { QUALIFICATIONS } from '../src/qualifications.ts';
 
-const scope = scopeJson as ScopeData;
+// アプリが読み込むのと同じ教材一式（類題ジェネレーターを含む）で確かめる
+const packs = await Promise.all(QUALIFICATIONS.map((q) => q.load()));
+const withScope = packs.filter((p) => p.scope);
 
-describe('出題範囲表との対応', () => {
+describe('出題範囲表との対応を持つ資格', () => {
+  it('統計検定には、出題範囲表との対応がある', () => {
+    expect(withScope.map((p) => p.meta.id)).toContain('toukei');
+  });
+});
+
+describe.each(withScope.map((p) => [p.meta.id, p] as const))('出題範囲表との対応（%s）', (_id, pack) => {
+  const course = pack.course;
+  const scope = pack.scope!;
+
   it('対応づけた単元が存在する', () => {
     for (const g of scope.grades) {
       for (const r of g.rows) {

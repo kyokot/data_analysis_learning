@@ -13,6 +13,7 @@ import { ScopePage } from './pages/ScopePage.tsx';
 import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
+import { useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
 import { rng } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
@@ -140,7 +141,70 @@ function AwaySheet({ route }: { route: Route }) {
   );
 }
 
-export function App() {
+function BrandMark() {
+  return (
+    <svg className="brand__mark" viewBox="0 0 26 26" aria-hidden="true">
+      <path d="M12 2v22" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <path d="M12 4h9l3 3.5-3 3.5h-9z" fill="var(--accent)" />
+      <path d="M12 13H5l-3 3 3 3h7z" fill="var(--ink-3)" />
+    </svg>
+  );
+}
+
+/** 教材が入る前の画面（読み込み中・読み込めなかったとき）の枠。教材を読まない */
+function Frame({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`shell${className ? ` ${className}` : ''}`}>
+      <header className="topbar">
+        <div className="topbar__inner">
+          <span className="brand">
+            <BrandMark />
+            {APP_NAME}
+            <span className="brand__sub">非公式</span>
+          </span>
+        </div>
+      </header>
+      <main className="main">{children}</main>
+    </div>
+  );
+}
+
+/** 教材を読み込めなかったとき（通信が切れている、サイトが新しくなって古いファイルが消えた、など） */
+function LoadError() {
+  return (
+    <Frame>
+      <section className="card stack" role="alert">
+        <h1 className="page-title">教材を読み込めませんでした</h1>
+        <p>通信の状態を確かめてから、もう一度読み込んでください。サイトが新しくなった直後にも、この画面が出ることがあります。</p>
+        <p className="small muted">これまでの記録は、この端末に残っています。</p>
+        <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+          再読み込み
+        </button>
+      </section>
+    </Frame>
+  );
+}
+
+/**
+ * アプリの入口。資格の教材が入ってから、画面全体（App）を描く。
+ * 資格が変わったら key で作り直し、前の資格の教材から作った状態を残さない。
+ * 起動時に必ず資格を開き始めるので、「まだ選んでいない」状態（none）は、いまは読み込み中と同じに扱う。
+ */
+export function Root() {
+  const session = useSession();
+  if (session.status === 'ready') return <App key={session.id} />;
+  if (session.status === 'error') return <LoadError />;
+  // 読み込みはふつう一瞬で終わるので、しばらくは何も出さない（長引いたときだけ案内を出す）
+  return (
+    <Frame className="shell--wait">
+      <p className="muted" role="status">
+        教材を読み込んでいます…
+      </p>
+    </Frame>
+  );
+}
+
+function App() {
   const route = useRoute();
   const p = useProgress();
   const today = useToday();
@@ -160,11 +224,7 @@ export function App() {
       <header className="topbar">
         <div className="topbar__inner">
           <Link to={{ name: 'home' }} className="brand">
-            <svg className="brand__mark" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M12 2v22" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" fill="none" />
-              <path d="M12 4h9l3 3.5-3 3.5h-9z" fill="var(--accent)" />
-              <path d="M12 13H5l-3 3 3 3h7z" fill="var(--ink-3)" />
-            </svg>
+            <BrandMark />
             {APP_NAME}
             <span className="brand__sub">非公式</span>
           </Link>

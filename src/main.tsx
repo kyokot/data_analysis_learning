@@ -2,14 +2,17 @@ import 'katex/dist/katex.min.css';
 import './styles/app.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App.tsx';
+import { Root } from './App.tsx';
 import { initPersistence } from './store/persistence.ts';
+import { boot } from './store/session.ts';
 
 initPersistence();
+// 教材の読み込みを先に始めてから、画面を描く（読み込みが終わるまで、Root は教材を読む画面を描かない）
+void boot();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );
 

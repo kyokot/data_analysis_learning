@@ -7,10 +7,11 @@
  *       同じ内容を、読みやすく短いテキストで出力する（複数の単元をまとめて指定できる）。
  *   tsx scripts/blind.ts check <単元id> <解答ファイル.json>
  *       解答ファイル { "<問題id>": <選んだ添字>, ... } を正答と突き合わせ、不一致を出力する。
+ *
+ * 単元 id は資格をまたいで重ならないので、どの資格の単元かは指定しなくてよい（content/<資格>/units/ から探す）。
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { contentRoot } from './lib/load-content.ts';
+import { findUnit } from './lib/load-content.ts';
 import type { UnitContent } from '../src/content/types.ts';
 
 const [mode, unitId, answersPath] = process.argv.slice(2);
@@ -18,7 +19,14 @@ if (!mode || !unitId) {
   console.error('usage: tsx scripts/blind.ts export <unitId> | check <unitId> <answers.json>');
   process.exit(2);
 }
-const load = (id: string) => JSON.parse(readFileSync(join(contentRoot, 'units', `${id}.json`), 'utf8')) as UnitContent;
+const load = (id: string) => {
+  const found = findUnit(id);
+  if (!found) {
+    console.error(`単元が見つかりません: ${id}`);
+    process.exit(2);
+  }
+  return JSON.parse(readFileSync(found.file, 'utf8')) as UnitContent;
+};
 
 if (mode === 'text') {
   for (const id of process.argv.slice(3)) {

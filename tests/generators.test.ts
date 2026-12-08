@@ -2,6 +2,7 @@
  * 類題ジェネレーターの性質テスト。各ジェネレーターを多数の種で動かし、
  * どの種でも「1 問として正しい形」になることを確かめる。
  * 正答の値そのもの（統計的な正しさ）は、各ジェネレーターがコードで計算している。
+ * 類題ジェネレーター（src/generators/units）は、いまはすべて統計検定（content/toukei）のもの。
  */
 import { describe, expect, it } from 'vitest';
 import { loadBundle } from '../scripts/lib/load-content.ts';
@@ -12,7 +13,7 @@ import { allGenerators } from '../src/generators/index.ts';
 import { makeQuestion, parseVariantId } from '../src/generators/types.ts';
 
 const SEEDS = Number(process.env.GEN_SEEDS ?? 300);
-const bundle = loadBundle();
+const bundle = loadBundle('toukei');
 const curriculum = bundle.curriculum as Curriculum;
 const units = new Map(curriculum.units.map((u) => [u.id, u]));
 const staticQuestions = new Map(

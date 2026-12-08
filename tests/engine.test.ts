@@ -13,10 +13,10 @@ import {
   type Answer,
 } from '../src/engine/progress.ts';
 import { seededRng } from '../src/engine/rng.ts';
-import { buildMock, buildReview, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
+import { buildMock, buildReview, mockAvailable, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
 import { exportBackup, importBackup, sanitizeProgress } from '../src/store/storage.ts';
 import { backupFileName, summarizeProgress } from '../src/store/persistence.ts';
-import { fixtureCourse } from './fixture.ts';
+import { fixtureCourse, oneGradeCourse } from './fixture.ts';
 import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds } from '../src/engine/cards.ts';
 import { completeMaintenance } from '../src/engine/progress.ts';
 import { isVariant, lookup, statKey } from '../src/engine/model.ts';
@@ -437,5 +437,96 @@ describe('暗記カード', () => {
     expect(importBackup(exportBackup(p))!.cards).toEqual(p.cards);
     const broken = sanitizeProgress({ ...JSON.parse(exportBackup(p)), cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
     expect(broken!.cards).toEqual({ x: { box: RULES.cardIntervals.length, due: D0, seen: 1 } });
+  });
+});
+
+describe('級が 1 つだけの資格', () => {
+  const course = oneGradeCourse();
+  const bp = course.curriculum.mocks[0]!;
+  const begin = (): Progress => updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+
+  it('最初の目標は、渡した級になる（省くと 3級: 統計検定の既定）', () => {
+    expect(emptyProgress(D0, 1).settings.goal).toBe(1);
+    expect(emptyProgress(D0).settings.goal).toBe(3);
+  });
+  it('ルートは補習を除くすべての単元で、途中の腕試しの模試は出ない', () => {
+    expect(routeUnits(course, 1).map((u) => u.id)).toEqual(['g1', 'g2', 'k1']);
+    let p = begin();
+    for (const id of ['g1', 'g2', 'k1']) {
+      const steps = planToday(course, p, D0, rng());
+      expect(steps.some((s) => s.kind === 'mock'), id).toBe(false);
+      expect(steps.find((s) => s.kind === 'unit')).toMatchObject({ unitId: id, phase: 'start' });
+      p = takeCheck(course, p, id, D0).progress;
+    }
+    expect(planToday(course, p, D0, rng())[0]).toEqual({ kind: 'mock', grade: 1, reason: 'first' });
+  });
+  it('模試は、同じ級の単元から偏りなく取る（3 分の 2 の規則は働かない）', () => {
+    const paper = buildMock(course, begin(), bp, rng());
+    const byUnit = (u: string) => paper.questionIds.filter((id) => course.questions.get(id)!.unitId === u).length;
+    expect(paper.questionIds).toHaveLength(6);
+    expect([byUnit('k1'), byUnit('g1'), byUnit('g2')]).toEqual([2, 2, 2]);
+    expect(paper.questionIds.every((id) => course.questions.get(id)!.question.pool === 'exam')).toBe(true);
+  });
+  it("order: 'domain' の模試は、配分に書いた分野の順（本試験の出題順）に並べ、分野の中は学習順にする", () => {
+    const units = (ids: string[]) => ids.map((id) => course.questions.get(id)!.unitId);
+    expect(units(buildMock(course, begin(), bp, rng()).questionIds)).toEqual(['k1', 'k1', 'g1', 'g1', 'g2', 'g2']);
+    // order が無ければ、これまでどおり学習順（カリキュラムの単元の順）
+    const { order: _order, ...plain } = bp;
+    expect(units(buildMock(course, begin(), plain, rng()).questionIds)).toEqual(['g1', 'g1', 'g2', 'g2', 'k1', 'k1']);
+  });
+});
+
+describe('模試を組めるかどうか', () => {
+  it('すべての分野で配分どおりの数をまかなえれば、組める', () => {
+    const two = fixtureCourse();
+    expect(two.curriculum.mocks.map((m) => mockAvailable(two, m))).toEqual([true, true]);
+    const one = oneGradeCourse();
+    expect(mockAvailable(one, one.curriculum.mocks[0]!)).toBe(true);
+  });
+  it('問題の数は、模試専用でない問題も含めて数える（ちょうど足りれば組めて、1 問でも足りなければ組めない）', () => {
+    const course = oneGradeCourse();
+    const bp = course.curriculum.mocks[0]!;
+    // 権利関係の単元 k1 は、練習用 8 問 + 模試専用 3 問 = 11 問
+    const exact = { ...bp, questions: 15, domains: { kenri: 11, gyoho: 4 } };
+    expect(mockAvailable(course, exact)).toBe(true);
+    expect(buildMock(course, emptyProgress(D0, 1), exact, rng()).questionIds).toHaveLength(15);
+    const short = { ...bp, questions: 16, domains: { kenri: 12, gyoho: 4 } };
+    expect(mockAvailable(course, short)).toBe(false);
+    expect(buildMock(course, emptyProgress(D0, 1), short, rng()).questionIds.length).toBeLessThan(16);
+  });
+  it('教材がまだ無い分野があれば、組めない', () => {
+    const course = oneGradeCourse({ missing: ['k1'] });
+    expect(mockAvailable(course, course.curriculum.mocks[0]!)).toBe(false);
+  });
+  it('補習の単元と、範囲外の級の単元の問題は数えない', () => {
+    const course = fixtureCourse();
+    const bp4 = course.curriculum.mocks.find((m) => m.grade === 4)!;
+    // 補習 m1（分野 math）には 6 問あるが、模試には出さない
+    expect(mockAvailable(course, { ...bp4, questions: 7, domains: { ...bp4.domains, math: 1 } })).toBe(false);
+    // 分野 inference の単元は 3級の b2 だけ。4級の模試には出せないが、3級の模試には出せる
+    expect(mockAvailable(course, { ...bp4, questions: 7, domains: { ...bp4.domains, inference: 1 } })).toBe(false);
+    expect(mockAvailable(course, { ...bp4, grade: 3, questions: 7, domains: { ...bp4.domains, inference: 1 } })).toBe(true);
+  });
+  it('組めない模試は、今日の一歩として勧めない', () => {
+    // 総仕上げの模試
+    const one = oneGradeCourse({ missing: ['k1'] });
+    let p = updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+    p = passAll(one, p, ['g1', 'g2'], D0);
+    expect(planToday(one, p, D0, rng()).some((s) => s.kind === 'mock')).toBe(false);
+    // 途中の腕試しの模試（4級の模試を組めなくする）
+    const two = fixtureCourse();
+    const bp4 = two.curriculum.mocks.find((m) => m.grade === 4)!;
+    const done4 = passAll(two, start(3), ['a1', 'a2'], D0);
+    expect(planToday(two, done4, D0, rng())[0]).toEqual({ kind: 'mock', grade: 4, reason: 'milestone' });
+    bp4.domains = { summary: 99 };
+    expect(planToday(two, done4, D0, rng())[0]).toMatchObject({ kind: 'unit', unitId: 'b1' });
+    // 受け直し: 弱点の補強は勧めるが、模試は勧めない
+    const again = fixtureCourse();
+    const bp = again.curriculum.mocks.find((m) => m.grade === 4)!;
+    const all4 = passAll(again, start(4), ['a1', 'a2'], D0);
+    const low = finishMock(again, startMock(all4, 4, buildMock(again, all4, bp, rng()), bp.minutes, 0), 1000, D0).progress;
+    expect(planToday(again, low, D0, rng()).map((s) => s.kind)).toEqual(['weak', 'mock']);
+    bp.domains = { summary: 99 };
+    expect(planToday(again, low, D0, rng()).map((s) => s.kind)).toEqual(['weak']);
   });
 });
