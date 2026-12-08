@@ -352,6 +352,12 @@ body::before {
 .shell--focus .topnav {
   display: none;
 }
+/* スクロールで画面に出した要素が、下のタブバーに隠れないようにする */
+@media (max-width: 859px) {
+  html {
+    scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
 @media (min-width: 860px) {
   .topnav {
     display: flex;
@@ -1221,6 +1227,17 @@ textarea.input {
   text-align: left;
   font-weight: 700;
   background: var(--surface-2);
+}
+.data-table--compare {
+  font-size: 0.75rem;
+}
+.data-table--compare td {
+  background: var(--surface);
+  color: var(--ink);
+}
+.data-table--compare th,
+.data-table--compare td {
+  padding: 6px 8px;
 }
 .data-table td.is-text {
   text-align: left;

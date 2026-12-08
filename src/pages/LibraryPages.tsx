@@ -225,19 +225,54 @@ function ymdJa(s: string): string {
   return `${y}年${m}月${d}日`;
 }
 
-/** 置き換える前に、どんな記録かを見せる */
-function SummaryLine({ s }: { s: ProgressSummary }) {
+const SUMMARY_ROWS: [string, (s: ProgressSummary) => string][] = [
+  ['始めた日', (s) => s.createdOn.replaceAll('-', '/')],
+  ['最後の学習日', (s) => (s.lastStudiedOn ? s.lastStudiedOn.replaceAll('-', '/') : 'まだ')],
+  ['合格した単元', (s) => `${s.passedUnits}`],
+  ['解いた問題', (s) => `${s.answered}問`],
+  ['模試', (s) => `${s.mocks}回`],
+  ['覚えたカード', (s) => `${s.cardsLearned}枚`],
+];
+
+/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる */
+function SummaryTable({ next, current }: { next: ProgressSummary; current?: ProgressSummary }) {
   return (
-    <span>
-      {ymdJa(s.createdOn)}に始めた記録{s.lastStudiedOn ? `（最後に問題を解いた日: ${ymdJa(s.lastStudiedOn)}）` : ''}。合格した単元 {s.passedUnits}、解いた問題 {s.answered}問、模試 {s.mocks}回、覚えたカード {s.cardsLearned}枚。
-    </span>
+    <div className="table-wrap">
+      <table className="data-table data-table--compare">
+        <thead>
+          <tr>
+            <td />
+            <th scope="col">読み込む記録</th>
+            {current ? <th scope="col">いまの記録</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {SUMMARY_ROWS.map(([label, f]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{f(next)}</td>
+              {current ? <td>{f(current)}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 結果を知らせる場所。いつも置いておき、中身だけを入れ替える（あとから足した読み上げ領域は、読まれないことがあるため） */
+function Status({ text }: { text: string | null }) {
+  return (
+    <p role="status" className={text ? 'notice' : 'sr-only'}>
+      {text ?? ''}
+    </p>
   );
 }
 
 /** この端末への保存のようす（自動保存・消えにくさ・ホーム画面に追加） */
-function DeviceStorage() {
+function DeviceStorage({ onboarded }: { onboarded: boolean }) {
   const [state, setState] = useState<PersistState | null>(null);
-  const [asked, setAsked] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
   const canInstall = useCanInstall();
   const standalone = isStandalone();
   const ios = isIOS();
@@ -251,8 +286,13 @@ function DeviceStorage() {
   }, []);
 
   const ask = async () => {
-    setState(await requestPersist());
-    setAsked(true);
+    const s = await requestPersist();
+    setState(s);
+    setResult(
+      s === 'persisted'
+        ? '認められました。このサイトのデータは消えにくくなりました。'
+        : '今回は認められませんでした。Chrome や Safari では、ブラウザが自動で決めます（ホーム画面に追加したり、よく使ったりしていると認められやすくなります）。Firefox では、確認の画面で「許可」を選ぶと認められます。ファイルへの保存もしておくと確実です。',
+    );
   };
 
   return (
@@ -262,11 +302,12 @@ function DeviceStorage() {
       </h2>
       {saving ? (
         <p className="small">
-          進み具合は、問題に答えるたびにこの端末のブラウザへ自動で保存しています。サーバーには送っていません。データは小さい（数十KB）ので、容量の心配はありません。
+          進み具合は、問題に答えるたびにこの端末のブラウザへ自動で保存しています。サーバーには送っていません。データは小さい（数十KB）ので、容量の心配はありません。なお、プライベートブラウズ（シークレットモード）で開いているときは、そのウインドウを閉じると消えてしまうので、ふだんのウインドウで開いてください。
         </p>
       ) : (
         <p className="notice notice--warn">
-          いまこの端末には保存できていません（プライベートブラウズや、ブラウザの設定で保存が止められているときに起こります）。このままだと画面を閉じると進み具合が消えるので、下の「ファイルに保存」で書き出しておいてください。
+          いまこの端末には保存できていません（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。このままだと画面を閉じると進み具合が消えてしまいます。
+          {onboarded ? '上の「ファイルに保存」で書き出しておいてください。' : ''}
         </p>
       )}
 
@@ -276,79 +317,95 @@ function DeviceStorage() {
         </p>
       ) : state === 'best-effort' ? (
         <div className="stack" id="persist-status">
-          <p className="small muted">
-            いまは「ふつうの保存」です。端末の空き容量が少なくなったときなどに、ブラウザがデータを消すことがあります。
-          </p>
-          <button type="button" className="btn" onClick={ask}>
+          <p className="small muted">いまは「ふつうの保存」です。端末の空き容量が少なくなったときなどに、ブラウザがデータを消すことがあります。</p>
+          <button type="button" className="btn" onClick={() => void ask()}>
             データを消さないようブラウザに頼む
           </button>
-          {asked ? (
-            <p className="small muted" role="status">
-              今回は認められませんでした。認めるかどうかはブラウザが決めます（ホーム画面に追加したり、よく使ったりしていると認められやすくなります）。ファイルへの保存もしておくと確実です。
-            </p>
-          ) : null}
         </div>
       ) : null}
+      <Status text={result} />
 
       {standalone ? (
         <p className="small muted">ホーム画面に追加したアプリとして開いています。</p>
       ) : (
-        <details>
-          <summary>ホーム画面に追加すると、さらに消えにくくなります</summary>
-          <div className="stack small">
-            <p>
-              Safari などは、サイトを<strong>7日ほど開かないと、そのサイトのデータを消すことがあります</strong>。ホーム画面に追加したアプリはこの対象外です。追加するとオフラインでも開けます。
-            </p>
-            {canInstall ? (
-              <button type="button" className="btn" onClick={() => void promptInstall()}>
-                アプリとしてホーム画面に追加
-              </button>
-            ) : null}
-            <ul className="bullets">
-              <li>iPhone・iPad（Safari）: 画面下の共有ボタン →「ホーム画面に追加」</li>
-              <li>Android（Chrome）: 右上のメニュー →「ホーム画面に追加」または「アプリをインストール」</li>
-              <li>パソコン（Chrome・Edge）: アドレスバー右端のインストールのボタン</li>
-            </ul>
-            {ios ? (
-              <p className="notice">
-                iPhone・iPadでは、ホーム画面のアプリとSafariとで保存場所が別になります。いまの進み具合を引き継ぐには、先にここで「ファイルに保存」し、ホーム画面のアプリを開いてから「ファイルから復元」してください。
+        <>
+          {canInstall ? (
+            <button type="button" className="btn" onClick={() => void promptInstall()}>
+              アプリとしてホーム画面に追加
+            </button>
+          ) : null}
+          <details>
+            <summary>ホーム画面に追加すると、さらに消えにくくなります</summary>
+            <div className="stack small">
+              <p>
+                Safari などは、サイトを<strong>7日ほど開かないと、そのサイトのデータを消すことがあります</strong>。ホーム画面に追加したアプリはこの対象外です。追加するとオフラインでも開けます。
               </p>
-            ) : null}
-          </div>
-        </details>
+              <ul className="bullets">
+                <li>iPhone（Safari）: 画面下の共有ボタン、または画面下の「…」→「共有」→ 一覧を下へ送って「ホーム画面に追加」→「Webアプリとして開く」が出たらオンのまま「追加」</li>
+                <li>iPad（Safari）: 画面上の共有ボタン（見当たらないときは「…」→「共有」）→「ホーム画面に追加」→「Webアプリとして開く」が出たらオンのまま「追加」</li>
+                <li>Android（Chrome）: 右上のメニュー →「ホーム画面に追加」または「アプリをインストール」</li>
+                <li>パソコン（Chrome・Edge）: アドレスバー右端のインストールのボタン</li>
+              </ul>
+              {ios ? (
+                <p className="notice">
+                  iPhone・iPadでは、ホーム画面のアプリとSafariとで保存場所が別になります。
+                  {onboarded
+                    ? 'いまの進み具合を引き継ぐには、先にこのページの「ファイルに保存」で書き出し、ホーム画面のアプリを開いてから「ファイルから復元」してください。'
+                    : 'ホーム画面に追加して使うときは、追加したアプリでこのページを開いてから、バックアップのファイルを選んでください。'}
+                </p>
+              ) : null}
+            </div>
+          </details>
+        </>
       )}
     </section>
   );
 }
 
+type At = 'file' | 'copy' | 'text';
+
 export function DataPage() {
   const p = useProgress();
   const today = useToday();
+  const onboarded = p.settings.onboarded;
   const [text, setText] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; at: At } | null>(null);
   const [asking, setAsking] = useState<'reset' | null>(null);
   const [pending, setPending] = useState<{ next: Progress; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const restoreBtnRef = useRef<HTMLButtonElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const confirmRef = useRef<HTMLDivElement>(null);
   const backup = exportBackup(p);
   const fileName = backupFileName(today);
 
-  const onboarded = p.settings.onboarded;
+  const say = (t: string, at: At) => setMessage({ text: t, at });
+  const statusAt = (at: At) => <Status text={message?.at === at ? message.text : null} />;
   const markBackedUp = () => update((prev) => ({ ...prev, lastBackupOn: today }));
+
+  // 読み込んだら確認の枠を画面に出し、フォーカスを移す（スマホではタブバーの下に隠れることがあるため）。
+  // 「置き換える」ではなく枠に移すので、Enter の押し間違いで置き換わることはない。
+  useEffect(() => {
+    const el = confirmRef.current;
+    if (!pending || !el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+  }, [pending]);
 
   const saveFile = async () => {
     setMessage(null);
     const r = await saveBackupFile(backup, fileName);
     if (r === 'downloaded') {
       markBackedUp();
-      setMessage(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`);
+      say(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`, 'file');
     } else if (r === 'shared') {
       markBackedUp();
-      setMessage(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`);
+      say(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`, 'file');
     } else if (r === 'cancelled') {
-      setMessage('保存をやめました。');
+      say('保存をやめました。', 'file');
     } else {
-      setMessage('ファイルに保存できませんでした。下の「文字列でコピー・貼り付けする」を使ってください。');
+      say('ファイルに保存できませんでした。下の「文字列でコピー・貼り付けする」を使ってください。', 'file');
     }
   };
 
@@ -356,23 +413,25 @@ export function DataPage() {
     try {
       await navigator.clipboard.writeText(backup);
       setCopied(true);
+      markBackedUp();
     } catch {
       (document.getElementById('backup-out') as HTMLTextAreaElement | null)?.select();
       setCopied(false);
-      setMessage('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。');
+      say('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。', 'copy');
     }
-    markBackedUp();
   };
 
   /** 読み込んだ内容を確かめて、置き換えるかどうかを聞く */
   const offer = (raw: string, from: string) => {
+    const at: At = from === 'text' ? 'text' : 'file';
     const next = importBackup(raw);
     if (!next) {
       setPending(null);
-      setMessage(
+      say(
         from === 'text'
           ? '読み込めませんでした。バックアップの文字列を、最初の { から最後の } まで貼り付けてください。'
           : '読み込めませんでした。このサイトの「ファイルに保存」で書き出したファイル（michishirube-backup-….json）を選んでください。',
+        at,
       );
       return;
     }
@@ -385,20 +444,51 @@ export function DataPage() {
     try {
       offer(await readFileText(file), file.name);
     } catch {
-      setMessage('ファイルを読み込めませんでした。');
+      say('ファイルを読み込めませんでした。', 'file');
     }
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  /** 確認の枠を閉じる前に、フォーカスを始めた場所へ戻す */
+  const backToStart = (from: string) => (from === 'text' ? textRef.current : restoreBtnRef.current)?.focus();
+
   const doImport = () => {
     if (!pending) return;
-    const wasNew = !p.settings.onboarded;
-    replaceProgress({ ...pending.next, lastBackupOn: today });
-    if (pending.from === 'text') setText('');
+    const { next, from } = pending;
+    replaceProgress({ ...next, lastBackupOn: today });
     setPending(null);
-    setMessage('バックアップから復元しました。');
-    if (wasNew) navigate({ name: 'home' });
+    if (from === 'text') setText('');
+    if (!onboarded) {
+      navigate({ name: 'home' });
+      return;
+    }
+    backToStart(from);
+    say('バックアップから復元しました。', from === 'text' ? 'text' : 'file');
   };
+
+  const cancel = () => {
+    if (pending) backToStart(pending.from);
+    setPending(null);
+  };
+
+  const source = pending ? (pending.from === 'text' ? '貼り付けたバックアップ' : `「${pending.from}」`) : '';
+  const confirmBox = pending ? (
+    <div className="notice notice--warn stack" id="restore-confirm" ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="restore-confirm-title">
+      <p id="restore-confirm-title">
+        <strong>{onboarded ? `いまの進み具合を、${source}の内容で置き換えます。` : `${source}の記録で続きを始めます。`}</strong>
+      </p>
+      {onboarded ? <p>いまの記録は消えます。残しておきたいときは、先に「ファイルに保存」してください。</p> : null}
+      <SummaryTable next={summarizeProgress(pending.next)} current={onboarded ? summarizeProgress(p) : undefined} />
+      <div className="row">
+        <button type="button" className="btn btn--primary" onClick={doImport}>
+          {onboarded ? '置き換える' : 'この記録で始める'}
+        </button>
+        <button type="button" className="btn" onClick={cancel}>
+          やめる
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className="stack stack--lg">
@@ -406,6 +496,65 @@ export function DataPage() {
         <p className="eyebrow">{onboarded ? <Link to={{ name: 'library' }}>資料室</Link> : <Link to={{ name: 'home' }}>はじめに戻る</Link>}</p>
         <h1 className="page-title">{onboarded ? '設定とバックアップ' : 'バックアップから続きを始める'}</h1>
       </div>
+
+      <section className="card stack" aria-labelledby="bk">
+        <h2 className="section-title" id="bk">
+          {onboarded ? 'バックアップ（ファイルに保存）' : 'バックアップのファイルを選ぶ'}
+        </h2>
+        <p className="small muted">
+          {onboarded
+            ? 'ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。'
+            : '前の端末やブラウザの「設定とバックアップ」で保存したファイル（michishirube-backup-….json）を選んでください。中身を確かめてから始めます。'}
+        </p>
+        {onboarded ? (
+          <div className="row">
+            <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
+              ファイルに保存
+            </button>
+            <button type="button" className="btn" ref={restoreBtnRef} onClick={() => fileRef.current?.click()}>
+              ファイルから復元
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn--primary btn--block" ref={restoreBtnRef} onClick={() => fileRef.current?.click()}>
+            ファイルを選ぶ
+          </button>
+        )}
+        <input ref={fileRef} id="restore-file" className="sr-only" type="file" accept=".json,application/json,text/plain" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickFile(e.target.files?.[0])} />
+        {onboarded ? <p className="small muted">{p.lastBackupOn ? `最後にバックアップした日: ${ymdJa(p.lastBackupOn)}` : 'まだバックアップしていません。'}</p> : null}
+        {pending && pending.from !== 'text' ? confirmBox : null}
+        {statusAt('file')}
+
+        <details>
+          <summary>{onboarded ? '文字列でコピー・貼り付けする（ファイルが使えないとき）' : '文字列を貼り付けて始める（ファイルが使えないとき）'}</summary>
+          <div className="stack">
+            {onboarded ? (
+              <>
+                <div className="field">
+                  <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
+                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markBackedUp} />
+                </div>
+                <button type="button" className="btn" onClick={() => void copy()}>
+                  {copied ? 'コピーしました' : 'バックアップをコピー'}
+                </button>
+                {statusAt('copy')}
+              </>
+            ) : null}
+            <div className="field">
+              <label htmlFor="backup-in">文字列から復元する</label>
+              <textarea className="input" id="backup-in" ref={textRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="保存しておいた文字列を貼り付け" />
+            </div>
+            {pending?.from === 'text' ? (
+              confirmBox
+            ) : (
+              <button type="button" className="btn" disabled={!text.trim()} onClick={() => offer(text, 'text')}>
+                復元する
+              </button>
+            )}
+            {statusAt('text')}
+          </div>
+        </details>
+      </section>
 
       {onboarded ? (
       <section className="card stack" aria-labelledby="set">
@@ -447,75 +596,7 @@ export function DataPage() {
       </section>
       ) : null}
 
-      <DeviceStorage />
-
-      <section className="card stack" aria-labelledby="bk">
-        <h2 className="section-title" id="bk">
-          バックアップ（ファイルに保存）
-        </h2>
-        <p className="small muted">
-          ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。
-        </p>
-        <div className="row">
-          <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
-            ファイルに保存
-          </button>
-          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
-            ファイルから復元
-          </button>
-          <input ref={fileRef} id="restore-file" className="sr-only" type="file" accept=".json,application/json,text/plain" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickFile(e.target.files?.[0])} />
-        </div>
-        <p className="small muted">
-          {p.lastBackupOn ? `最後にバックアップした日: ${ymdJa(p.lastBackupOn)}` : 'まだバックアップしていません。'}
-        </p>
-
-        {pending ? (
-          <div className="notice notice--warn stack" id="restore-confirm">
-            <p>
-              <strong>いまの進み具合を、{pending.from === 'text' ? '貼り付けたバックアップ' : `「${pending.from}」`}の内容で置き換えます。</strong>
-            </p>
-            <p>
-              読み込んだ記録: <SummaryLine s={summarizeProgress(pending.next)} />
-            </p>
-            <p>
-              いまの記録: <SummaryLine s={summarizeProgress(p)} />
-            </p>
-            <div className="row">
-              <button type="button" className="btn btn--primary" onClick={doImport}>
-                置き換える
-              </button>
-              <button type="button" className="btn" onClick={() => setPending(null)}>
-                やめる
-              </button>
-            </div>
-          </div>
-        ) : null}
-        {message ? (
-          <p className="notice" role="status">
-            {message}
-          </p>
-        ) : null}
-
-        <details>
-          <summary>文字列でコピー・貼り付けする（ファイルが使えないとき）</summary>
-          <div className="stack">
-            <div className="field">
-              <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
-              <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} />
-            </div>
-            <button type="button" className="btn" onClick={() => void copy()}>
-              {copied ? 'コピーしました' : 'バックアップをコピー'}
-            </button>
-            <div className="field">
-              <label htmlFor="backup-in">文字列から復元する</label>
-              <textarea className="input" id="backup-in" value={text} onChange={(e) => setText(e.target.value)} placeholder="保存しておいた文字列を貼り付け" />
-            </div>
-            <button type="button" className="btn" disabled={!text.trim()} onClick={() => offer(text, 'text')}>
-              復元する
-            </button>
-          </div>
-        </details>
-      </section>
+      <DeviceStorage onboarded={onboarded} />
 
       {onboarded ? (
       <section className="card stack" aria-labelledby="reset">

@@ -34,8 +34,8 @@ export async function persistState(): Promise<PersistState> {
 }
 
 /**
- * ブラウザに、このサイトのデータを消さないよう頼む。認めるかどうかはブラウザが決める
- * （ホーム画面に追加したアプリや、よく使うサイトは認められやすい）。
+ * ブラウザに、このサイトのデータを消さないよう頼む。Chrome・Safari はブラウザが自動で決め
+ * （ホーム画面に追加したアプリや、よく使うサイトは認められやすい）、Firefox は利用者に確認の画面で尋ねる。
  */
 export async function requestPersist(): Promise<PersistState> {
   const sm = storageManager();
@@ -165,16 +165,26 @@ const emitInstall = () => installListeners.forEach((l) => l());
 
 /**
  * 起動時に一度だけ呼ぶ。
- * - Chrome などが出す「アプリとして追加できます」の合図を受け取っておき、資料室のボタンから出せるようにする
+ * - Chrome などが出す「アプリとして追加できます」の合図は止めずに受け取っておき、資料室のボタンからも出せるようにする
  * - ホーム画面のアプリとして開いているときは、データを消さないようブラウザに頼んでおく
  *   （確認の画面は出ない。ブラウザで開いているときは、確認が出るブラウザもあるので資料室のボタンから頼む）
  */
 export function initPersistence(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    installEvent = e as InstallEvent;
+    // preventDefault() は呼ばない（Android の Chrome が自分で出す「ホーム画面に追加」の案内を残す）
+    const ev = e as InstallEvent;
+    installEvent = ev;
     emitInstall();
+    // どちらかの画面で答えが出たら、この合図は使えなくなる（まだ追加できるなら、ブラウザがまた合図を出す）
+    void ev.userChoice
+      .then(() => {
+        if (installEvent === ev) {
+          installEvent = null;
+          emitInstall();
+        }
+      })
+      .catch(() => {});
   });
   window.addEventListener('appinstalled', () => {
     installEvent = null;
