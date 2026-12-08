@@ -188,12 +188,21 @@ function LoadError() {
 /**
  * アプリの入口。資格の教材が入ってから、画面全体（App）を描く。
  * 資格が変わったら key で作り直し、前の資格の教材から作った状態を残さない。
- * 起動時に必ず資格を開き始めるので、「まだ選んでいない」状態（none）は、いまは読み込み中と同じに扱う。
+ * まだ資格を選んでいないとき（none）でも、「バックアップから続きを始める」だけは開ける（教材を読まないページなので）。
+ * それ以外の none は、資格を選ぶ画面ができるまでは、読み込み中と同じに扱う（選べる資格が 1 つのうちは、none にならない）。
  */
 export function Root() {
   const session = useSession();
+  const route = useRoute();
   if (session.status === 'ready') return <App key={session.id} />;
   if (session.status === 'error') return <LoadError />;
+  if (session.status === 'none' && route.name === 'data') {
+    return (
+      <Frame>
+        <DataPage />
+      </Frame>
+    );
+  }
   // 読み込みはふつう一瞬で終わるので、しばらくは何も出さない（長引いたときだけ案内を出す）
   return (
     <Frame className="shell--wait">

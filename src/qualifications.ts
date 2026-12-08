@@ -36,6 +36,19 @@ export const QUALIFICATIONS: QualificationMeta[] = [
   },
 ];
 
+/**
+ * その資格を選べるか。公開前（status: 'hidden'）の資格は、preview が true のときだけ選べる
+ * （preview の印は store/storage.ts の previewEnabled で読む）。
+ */
+export function isSelectable(q: Pick<QualificationManifest, 'status'>, preview: boolean): boolean {
+  return q.status !== 'hidden' || preview;
+}
+
+/** いま選べる資格 */
+export function selectableQualifications(preview: boolean): QualificationMeta[] {
+  return QUALIFICATIONS.filter((q) => isSelectable(q, preview));
+}
+
 /** id から資格を引く。保存された値など、知らない id が来ることがあるので string で受ける */
 export function qualificationMeta(id: string): QualificationMeta | undefined {
   return QUALIFICATIONS.find((q) => q.id === id);

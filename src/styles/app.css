@@ -1251,6 +1251,12 @@ textarea.input {
 .data-table--compare td {
   padding: 6px 8px;
 }
+/* どの資格の記録かを示す見出し（復元の確認で、記録が 2 つ以上あるとき） */
+.data-table caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: 4px;
+}
 .data-table td.is-text {
   text-align: left;
   white-space: normal;

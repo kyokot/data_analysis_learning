@@ -4,8 +4,8 @@ import { APP_NAME, REPO_URL } from '../config.ts';
 import { blindVerified, course, examGuide } from '../content/index.ts';
 import type { Grade, Provider } from '../content/types.ts';
 import { isValidDateStr, toDateStr } from '../engine/dates.ts';
-import { emptyProgress, type Progress } from '../engine/model.ts';
 import { updateSettings } from '../engine/progress.ts';
+import { QUALIFICATIONS, selectableQualifications } from '../qualifications.ts';
 import {
   backupFileName,
   isEmbedded,
@@ -18,11 +18,12 @@ import {
   readFileText,
   requestPersist,
   saveBackupFile,
-  summarizeProgress,
+  summarizeRestore,
   useCanInstall,
 } from '../store/persistence.ts';
-import { exportBackup, importBackup } from '../store/storage.ts';
-import { isPersisted, replaceProgress, update, useProgress } from '../store/store.ts';
+import { continueFromBackup } from '../store/session.ts';
+import { type BackupFile, exportBackup, importBackup, previewEnabled } from '../store/storage.ts';
+import { isPersisted, markBackedUp, recordOf, resetActiveRecord, restoreRecords, startedRecords, update, useActiveQualification, useProgress } from '../store/store.ts';
 import { typeLabel } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { useToday } from '../ui/hooks.ts';
@@ -235,11 +236,12 @@ const SUMMARY_ROWS: [string, (s: ProgressSummary) => string][] = [
   ['覚えたカード', (s) => `${s.cardsLearned}枚`],
 ];
 
-/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる */
-function SummaryTable({ next, current }: { next: ProgressSummary; current?: ProgressSummary }) {
+/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる。caption には、どの資格の記録かを書く（1 つだけのときは省く） */
+function SummaryTable({ next, current, caption }: { next: ProgressSummary; current?: ProgressSummary; caption?: string }) {
   return (
     <div className="table-wrap">
       <table className="data-table data-table--compare">
+        {caption ? <caption>{caption}</caption> : null}
         <thead>
           <tr>
             <td />
@@ -370,25 +372,36 @@ function DeviceStorage({ onboarded }: { onboarded: boolean }) {
 
 type At = 'file' | 'copy' | 'text';
 
+/**
+ * 設定とバックアップ。資格を選ぶ前（開いている資格が無いとき）にも、バックアップから始めるために開ける。
+ * そのときは教材が無いので、ここでは教材（course など）を読まないこと。
+ */
 export function DataPage() {
   const p = useProgress();
+  const active = useActiveQualification();
   const today = useToday();
-  const onboarded = p.settings.onboarded;
+  const onboarded = active !== null && p.settings.onboarded;
   const [text, setText] = useState('');
   const [message, setMessage] = useState<{ text: string; at: At } | null>(null);
   const [asking, setAsking] = useState<'reset' | null>(null);
-  const [pending, setPending] = useState<{ next: Progress; from: string } | null>(null);
+  const [pending, setPending] = useState<{ file: BackupFile; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const restoreBtnRef = useRef<HTMLButtonElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
-  const backup = exportBackup(p);
+  // この端末にある記録を（ほかの資格のものも）、1 つのバックアップにまとめる
+  const records = onboarded ? startedRecords() : {};
+  const backup = active && onboarded ? exportBackup(records, active.id) : '';
   const fileName = backupFileName(today);
+  /** バックアップに入る資格の名前 */
+  const storedNames = QUALIFICATIONS.filter((q) => records[q.id]).map((q) => `「${q.name}」`);
+  // 資格が 1 つだけのときは、これまでどおりの文にする。ほかにも資格があるときだけ、どの資格の話かを書き添える
+  const several = storedNames.length > 1 || selectableQualifications(previewEnabled()).length > 1;
 
   const say = (t: string, at: At) => setMessage({ text: t, at });
   const statusAt = (at: At) => <Status text={message?.at === at ? message.text : null} />;
-  const markBackedUp = () => update((prev) => ({ ...prev, lastBackupOn: today }));
+  const markDone = () => markBackedUp(today);
 
   // 読み込んだら確認の枠を画面に出し、フォーカスを移す（スマホではタブバーの下に隠れることがあるため）。
   // 「置き換える」ではなく枠に移すので、Enter の押し間違いで置き換わることはない。
@@ -403,10 +416,10 @@ export function DataPage() {
     setMessage(null);
     const r = await saveBackupFile(backup, fileName);
     if (r === 'downloaded') {
-      markBackedUp();
+      markDone();
       say(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`, 'file');
     } else if (r === 'shared') {
-      markBackedUp();
+      markDone();
       say(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`, 'file');
     } else if (r === 'cancelled') {
       say('保存をやめました。', 'file');
@@ -419,7 +432,7 @@ export function DataPage() {
     try {
       await navigator.clipboard.writeText(backup);
       setCopied(true);
-      markBackedUp();
+      markDone();
     } catch {
       (document.getElementById('backup-out') as HTMLTextAreaElement | null)?.select();
       setCopied(false);
@@ -430,8 +443,8 @@ export function DataPage() {
   /** 読み込んだ内容を確かめて、置き換えるかどうかを聞く */
   const offer = (raw: string, from: string) => {
     const at: At = from === 'text' ? 'text' : 'file';
-    const next = importBackup(raw);
-    if (!next) {
+    const file = importBackup(raw);
+    if (!file) {
       setPending(null);
       say(
         from === 'text'
@@ -442,7 +455,7 @@ export function DataPage() {
       return;
     }
     setMessage(null);
-    setPending({ next, from });
+    setPending({ file, from });
   };
 
   const pickFile = async (file: File | undefined) => {
@@ -458,18 +471,34 @@ export function DataPage() {
   /** 確認の枠を閉じる前に、フォーカスを始めた場所へ戻す */
   const backToStart = (from: string) => (from === 'text' ? textRef.current : restoreBtnRef.current)?.focus();
 
+  /** 復元する記録の要約（資格ごと）。plain は、開いている資格の記録 1 つだけを読み込む、これまでどおりの場合 */
+  const rows = pending ? summarizeRestore(pending.file.records, recordOf) : [];
+  const plain = rows.length === 1 && rows[0]!.id === active?.id;
+  const replacing = rows.some((r) => r.current);
+  const names = (list: { name: string }[]) => list.map((r) => `「${r.name}」`).join('と');
+
   const doImport = () => {
     if (!pending) return;
-    const { next, from } = pending;
-    replaceProgress({ ...next, lastBackupOn: today });
+    const { file, from } = pending;
+    // バックアップに入っていた資格の記録だけを置き換える。ほかの資格の記録には触れない
+    const unsaved = restoreRecords(file.records, today);
     setPending(null);
     if (from === 'text') setText('');
     if (!onboarded) {
-      navigate({ name: 'home' });
+      // 最初の設定の前・資格を選ぶ前: 復元した記録で続きを始める
+      void continueFromBackup(file);
       return;
     }
     backToStart(from);
-    say('バックアップから復元しました。', from === 'text' ? 'text' : 'file');
+    const lost = rows.filter((r) => r.id !== active?.id && unsaved.includes(r.id));
+    say(
+      lost.length > 0
+        ? `${names(lost)}の記録は、この端末に保存できませんでした（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。`
+        : plain
+          ? 'バックアップから復元しました。'
+          : `${names(rows)}の記録を、バックアップから復元しました。`,
+      from === 'text' ? 'text' : 'file',
+    );
   };
 
   const cancel = () => {
@@ -481,13 +510,24 @@ export function DataPage() {
   const confirmBox = pending ? (
     <div className="notice notice--warn stack" id="restore-confirm" ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="restore-confirm-title">
       <p id="restore-confirm-title">
-        <strong>{onboarded ? `いまの進み具合を、${source}の内容で置き換えます。` : `${source}の記録で続きを始めます。`}</strong>
+        <strong>
+          {plain && replacing
+            ? `いまの進み具合を、${source}の内容で置き換えます。`
+            : !replacing && !onboarded
+              ? `${source}の記録で続きを始めます。`
+              : replacing
+                ? `${source}の内容で、次の資格の記録を置き換えます。`
+                : `${source}から、次の資格の記録を読み込みます。`}
+        </strong>
       </p>
-      {onboarded ? <p>いまの記録は消えます。残しておきたいときは、先に「ファイルに保存」してください。</p> : null}
-      <SummaryTable next={summarizeProgress(pending.next)} current={onboarded ? summarizeProgress(p) : undefined} />
+      {replacing ? <p>いまの記録は消えます。{onboarded ? '残しておきたいときは、先に「ファイルに保存」してください。' : ''}</p> : null}
+      {rows.map((r) => (
+        <SummaryTable key={r.id} next={r.next} current={r.current} caption={plain ? undefined : r.name} />
+      ))}
+      {onboarded && active && !rows.some((r) => r.id === active.id) ? <p>いま開いている「{active.name}」の記録は変わりません。</p> : null}
       <div className="row">
         <button type="button" className="btn btn--primary" onClick={doImport}>
-          {onboarded ? '置き換える' : 'この記録で始める'}
+          {replacing ? '置き換える' : onboarded ? '読み込む' : 'この記録で始める'}
         </button>
         <button type="button" className="btn" onClick={cancel}>
           やめる
@@ -512,6 +552,7 @@ export function DataPage() {
             ? 'ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。'
             : '前の端末やブラウザの「設定とバックアップ」で保存したファイル（michishirube-backup-….json）を選んでください。中身を確かめてから始めます。'}
         </p>
+        {storedNames.length > 1 ? <p className="small muted">この端末にある{storedNames.join('と')}の記録を、1つのファイルにまとめて保存します。</p> : null}
         {onboarded ? (
           <div className="row">
             <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
@@ -539,7 +580,7 @@ export function DataPage() {
               <>
                 <div className="field">
                   <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
-                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markBackedUp} />
+                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markDone} />
                 </div>
                 <button type="button" className="btn" onClick={() => void copy()}>
                   {copied ? 'コピーしました' : 'バックアップをコピー'}
@@ -612,13 +653,19 @@ export function DataPage() {
         </h2>
         {asking === 'reset' ? (
           <div className="notice notice--warn stack">
-            <p>すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。消す前に「ファイルに保存」しておけば、あとで戻せます。</p>
+            <p>
+              {several && active
+                ? `「${active.name}」の進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）をすべて消します。ほかの資格の記録は消えません。`
+                : 'すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。'}
+              消す前に「ファイルに保存」しておけば、あとで戻せます。
+            </p>
             <div className="row">
               <button
                 type="button"
                 className="btn btn--danger"
                 onClick={() => {
-                  replaceProgress(emptyProgress(toDateStr(new Date())));
+                  // 開いている資格の記録だけを消す
+                  resetActiveRecord(toDateStr(new Date()));
                   setAsking(null);
                   navigate({ name: 'home' });
                 }}

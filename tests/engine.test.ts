@@ -29,6 +29,10 @@ function start(goal: 4 | 3 = 3): Progress {
   return updateSettings(emptyProgress(D0), { onboarded: true, goal, minutesPerDay: 30 });
 }
 
+/** 統計検定の記録 1 つだけのバックアップを作る・読む（バックアップの形式そのもののテストは tests/storage.test.ts） */
+const backupOf = (p: Progress): string => exportBackup({ toukei: p }, 'toukei');
+const restore = (text: string): Progress | null => importBackup(text)?.records.toukei ?? null;
+
 /** 単元の確認テストを受ける。wrong 問だけ間違える */
 function takeCheck(course: Course, p: Progress, unitId: string, today: string, wrong = 0) {
   const qs = pickCheckQuestions(course, p, unitId, rng());
@@ -279,7 +283,7 @@ describe('バックアップ', () => {
   const course = fixtureCourse();
   it('書き出した内容を読み込むと、同じ進み具合に戻る', () => {
     const p = takeCheck(course, start(3), 'a1', D0, 1).progress;
-    const restored = importBackup(exportBackup(p));
+    const restored = restore(backupOf(p));
     expect(restored).toEqual(p);
   });
   it('ファイル名に日付が入り、復元前の要約が中身と合う', () => {
@@ -288,7 +292,7 @@ describe('バックアップ', () => {
     expect(fresh).toMatchObject({ createdOn: D0, passedUnits: 0, answered: 0, mocks: 0, cardsLearned: 0 });
     expect(fresh.lastStudiedOn).toBeUndefined();
     const p = takeCheck(course, start(3), 'a1', addDays(D0, 2), 1).progress;
-    const s = summarizeProgress(importBackup(exportBackup(p))!);
+    const s = summarizeProgress(restore(backupOf(p))!);
     expect(s.passedUnits).toBe(1);
     expect(s.answered).toBe(Object.values(p.days).reduce((n, d) => n + d.answered, 0));
     expect(s.answered).toBeGreaterThan(0);
@@ -434,8 +438,8 @@ describe('暗記カード', () => {
   });
   it('バックアップに含まれ、読み込み時に範囲外の値は直す', () => {
     const p = gradeCard(start(), 'a1-c01', true, D0);
-    expect(importBackup(exportBackup(p))!.cards).toEqual(p.cards);
-    const broken = sanitizeProgress({ ...JSON.parse(exportBackup(p)), cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
+    expect(restore(backupOf(p))!.cards).toEqual(p.cards);
+    const broken = sanitizeProgress({ ...JSON.parse(backupOf(p)).records.toukei, cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
     expect(broken!.cards).toEqual({ x: { box: RULES.cardIntervals.length, due: D0, seen: 1 } });
   });
 });

@@ -1,7 +1,8 @@
-import type { Curriculum, Question, UnitContent } from '../src/content/types.ts';
+import type { Curriculum, ExamGuide, Question, UnitContent } from '../src/content/types.ts';
 import { buildCourse, type Course } from '../src/engine/model.ts';
 import { choicesFrom, int } from '../src/generators/kit.ts';
 import type { QuestionGenerator } from '../src/generators/types.ts';
+import type { QualificationMeta } from '../src/qualifications.ts';
 
 function questions(unitId: string, grade: number, practice: number, exam: number): Question[] {
   return Array.from({ length: practice + exam }, (_, i) => ({
@@ -130,4 +131,30 @@ export function oneGradeCourse(opts: { missing?: string[] } = {}): Course {
     .filter((id) => !(opts.missing ?? []).includes(id))
     .map((id) => ({ unitId: id, lesson, questions: questions(id, 1, 8, 3) }));
   return buildCourse(curriculum, contents, { providers: [], links: [] });
+}
+
+/** 中身のない受験ガイド（テスト用の教材一式に入れる） */
+export const emptyExamGuide: ExamGuide = { checkedOn: '2026-12-08', basis: 'b', grades: [], links: [], books: [] };
+
+/**
+ * 級が 1 つだけの、テスト用の資格（目標は grade 1 だけ。保存場所もテスト用）。load は oneGradeCourse の教材を返す。
+ * 資格の一覧（src/qualifications.ts）には載せていないので、使うテストが自分で一覧に足すか、一覧を引数で渡す。
+ */
+export function oneGradeMeta(overrides: Partial<QualificationMeta> = {}): QualificationMeta {
+  const meta: QualificationMeta = {
+    id: 'takken',
+    name: 'テスト用の資格',
+    shortName: 'テスト',
+    appName: 'テストみちしるべ',
+    tagline: 'テスト用の資格の独学ナビ',
+    status: 'ready',
+    goals: [{ grade: 1, label: '本試験' }],
+    defaultGoal: 1,
+    disclaimer: 'テスト用です。',
+    texts: { examDateNote: 'n', unofficialNote: 'n', mockTips: [], guideTips: [], aboutNotes: [], externalLabel: '問題集', trademark: 't' },
+    storageKey: 'toukei-michishirube.progress.v1.fixture',
+    load: async () => ({ meta, course: oneGradeCourse(), examGuide: emptyExamGuide, blindVerified: {} }),
+    ...overrides,
+  };
+  return meta;
 }
