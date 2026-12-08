@@ -25,7 +25,9 @@ export function ScopePage() {
 
 function ScopeTable({ scope }: { scope: ScopeData }) {
   const p = useProgress();
-  const grades = p.settings.goal === 3 ? scope.grades : scope.grades.filter((g) => g.grade === 4);
+  // 目標の級と、その下の級（上の級の範囲は、下の級の範囲を含む）
+  const goal = p.settings.goal;
+  const grades = useMemo(() => scope.grades.filter((g) => g.grade >= goal), [scope, goal]);
   const table = useMemo(
     () =>
       grades.map((g) => ({
@@ -43,8 +45,7 @@ function ScopeTable({ scope }: { scope: ScopeData }) {
         </p>
         <h1 className="page-title">出題範囲との対応</h1>
         <p className="small muted">
-          統計検定の公式「出題範囲表」の用語（学習しておくべき用語）ごとに、このサイトのどの単元で学べるか、問題で何問練習できるかをまとめました（{scope.checkedOn}に公式サイトで確認）。
-          用語は公式の表記のまま載せています。各項目のねらいなど詳しい内容は、公式の出題範囲表を見てください。
+          {scope.lead}（{scope.checkedOn}に公式サイトで確認）。 {scope.leadNote}
         </p>
         <p className="small">
           <span className="chip chip--good">問題あり</span> 練習・模試・類題のどれかで問われる　<span className="chip">要点のみ</span> 要点では説明しているが、問題はまだない
@@ -108,9 +109,7 @@ function ScopeTable({ scope }: { scope: ScopeData }) {
           </section>
         );
       })}
-      <p className="notice small">
-        出題範囲表は、統計検定（一般財団法人統計質保証推進協会）の公式資料です。このサイトは非公式で、出題範囲表の解釈や単元への割り当ては当サイトによるものです。
-      </p>
+      <p className="notice small">{scope.source}</p>
     </div>
   );
 }

@@ -6,7 +6,7 @@
 import katex from 'katex';
 import type { z } from 'zod';
 import { extractMath, RichTextError } from './richtext.ts';
-import { cardDeckSchema, curriculumSchema, qualificationSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
+import { cardDeckSchema, curriculumSchema, examGuideSchema, qualificationSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
 import type { CardDeck, ContentRules, Curriculum, Figure, QualificationGoal, QualificationManifest, ResourceCatalog, SingleFigure, Unit, UnitContent } from './types.ts';
 
 export interface Issue {
@@ -312,6 +312,7 @@ export function validateUnitContent(
     q.choices.forEach((c, j) => checkRich(`${file} › ${w}.choices[${j}]`, c, issues));
     checkRich(`${file} › ${w}.explanation`, q.explanation, issues);
     if (q.choiceNotes.length !== q.choices.length) err(w, 'choiceNotes は choices と同じ数だけ書いてください');
+    if (q.choiceBasis && q.choiceBasis.length !== q.choices.length) err(w, 'choiceBasis は choices と同じ数だけ書いてください');
     q.choiceNotes.forEach((c, j) => checkRich(`${file} › ${w}.choiceNotes[${j}]`, c, issues));
     checkFigure(`${file} › ${w}.figure`, q.figure, issues);
     if (/上記|以上のすべて|いずれでもない|どれでもない/.test(q.choices.join(''))) {
@@ -423,6 +424,14 @@ export function validateResources(
   return { catalog, issues };
 }
 
+/* ---------- 受験ガイド ---------- */
+
+/** exam-guide.json の形を確かめる（受験ガイドのページは、この内容をそのまま並べて出す） */
+export function validateExamGuide(raw: unknown): Issue[] {
+  const parsed = examGuideSchema.safeParse(raw);
+  return parsed.success ? [] : zodIssues('exam-guide.json', parsed.error);
+}
+
 /* ---------- 全体 ---------- */
 
 export interface ContentBundle {
@@ -436,6 +445,8 @@ export interface ContentBundle {
   units: Record<string, unknown>;
   /** 単元 id（ファイル名）→ 暗記カードの JSON */
   cards?: Record<string, unknown>;
+  /** 受験ガイド（exam-guide.json）。あれば形を確かめる */
+  examGuide?: unknown;
 }
 
 export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolean; only?: string[] } = {}): Issue[] {
@@ -474,6 +485,7 @@ export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolea
     }
   }
   all.push(...validateResources(bundle.resources, curriculum, { requirePrimary: !opts.allowMissing }).issues);
+  if (bundle.examGuide !== undefined) all.push(...validateExamGuide(bundle.examGuide));
 
   // 模試の配分を、模試専用問題だけでまかなえるか
   if (!opts.allowMissing) {

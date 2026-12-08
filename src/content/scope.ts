@@ -31,8 +31,14 @@ export interface ScopeGrade {
 }
 
 export interface ScopeData {
+  /** 作成者向けの覚え書き（画面には出さない） */
   note: string;
   checkedOn: string;
+  /** ページの冒頭の説明（このあとに「（◯◯に公式サイトで確認）。」と leadNote を続けて出す） */
+  lead: string;
+  leadNote: string;
+  /** ページの末尾に出す、出題範囲表の出どころと、対応づけが当サイトによるものであることの説明 */
+  source: string;
   grades: ScopeGrade[];
 }
 

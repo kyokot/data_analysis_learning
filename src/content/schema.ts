@@ -34,16 +34,37 @@ export const qualificationSchema = z.strictObject({
   lawAsOf: dateStr.optional(),
   disclaimer: text,
   texts: z.strictObject({
+    goalPrefix: text.optional(),
+    gradeWord: text.optional(),
     goalNote: text.optional(),
     examDateNote: text,
     unofficialNote: text,
+    verifyNote: text,
     mockTips: z.array(text),
     guideTips: z.array(text),
+    curriculumBasis: text,
+    makingNote: text,
+    reviewer: text,
+    reference: text,
     aboutNotes: z.array(text),
     externalLabel: text.max(80),
     trademark: text,
+    refresherLead: text.optional(),
+    supportNote: text.optional(),
   }),
   rules: contentRules.optional(),
+});
+
+/* ---------- 受験ガイド ---------- */
+
+export const examGuideSchema = z.strictObject({
+  checkedOn: dateStr,
+  basis: text,
+  summary: text,
+  exams: z.array(z.strictObject({ title: text, rows: z.array(z.strictObject({ label: text, value: text })).min(1) })).min(1),
+  links: z.array(z.strictObject({ title: text, url: z.string().regex(/^https:\/\//), note: text.optional() })),
+  booksNote: text.optional(),
+  books: z.array(z.strictObject({ title: text, publisher: text, price: text, note: text })),
 });
 
 /* ---------- カリキュラム ---------- */
@@ -248,6 +269,8 @@ const question = z.strictObject({
   answer: z.number().int().nonnegative(),
   explanation: z.string().min(30),
   choiceNotes: z.array(text).min(4).max(5),
+  choiceBasis: z.array(text.max(80)).min(4).max(5).optional(),
+  basis: text.max(120).optional(),
 });
 
 /** 1 問のスキーマ（類題ジェネレーターの出力の検査にも使う） */
@@ -268,6 +291,7 @@ const card = z.strictObject({
   back: text.max(260),
   sayFront: text.max(160).optional(),
   sayBack: text.max(400).optional(),
+  basis: text.max(120).optional(),
 });
 
 export const cardDeckSchema = z.strictObject({

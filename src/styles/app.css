@@ -255,6 +255,24 @@ body::before {
   padding: 0 5px;
   line-height: 1.6;
 }
+/* 資格を切り替える（選べる資格が 2 つ以上あるときだけ、サイト名の横に出す） */
+.brand-switch {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.brand-switch[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-text);
+}
 .topnav {
   display: none;
   margin-left: auto;
@@ -1125,6 +1143,14 @@ textarea.input {
   grid-template-columns: 26px 1fr;
   gap: 8px;
   font-size: 0.875rem;
+}
+/* 根拠（法令名＋条など）。選択肢の一言・解説・暗記カードの裏に、小さく添える */
+.basis {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ink-3);
 }
 .sticky-actions {
   position: sticky;

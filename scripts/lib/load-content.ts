@@ -48,6 +48,7 @@ export function loadBundle(id: string, issues: Issue[] = []): ContentBundle {
     qualification: readJson(dir, 'qualification.json', issues),
     cards: readFolder(dir, 'cards', issues),
     curriculum: readJson(dir, 'curriculum.json', issues),
+    ...(existsSync(join(dir, 'exam-guide.json')) ? { examGuide: readJson(dir, 'exam-guide.json', issues) } : {}),
     resources: existsSync(join(dir, 'resources.json')) ? readJson(dir, 'resources.json', issues) : { providers: [], links: [] },
     units: readFolder(dir, 'units', issues),
   };

@@ -21,6 +21,12 @@ describe.each(withScope.map((p) => [p.meta.id, p] as const))('出題範囲表と
   const course = pack.course;
   const scope = pack.scope!;
 
+  it('ページに出す説明（冒頭の説明・出どころ）があり、級はその資格の目標にあるもの', () => {
+    for (const key of ['lead', 'leadNote', 'source'] as const) expect((scope[key] ?? '').trim().length, key).toBeGreaterThan(0);
+    const grades = pack.meta.goals.map((g) => g.grade);
+    for (const g of scope.grades) expect(grades, g.title).toContain(g.grade);
+  });
+
   it('対応づけた単元が存在する', () => {
     for (const g of scope.grades) {
       for (const r of g.rows) {

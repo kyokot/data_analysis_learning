@@ -534,3 +534,69 @@ describe('模試を組めるかどうか', () => {
     expect(planToday(again, low, D0, rng()).map((s) => s.kind)).toEqual(['weak']);
   });
 });
+
+describe('教材がまだ無い単元（作成中の資格）', () => {
+  const begin = (): Progress => updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+  /** 模試を受けて、全問正解で終える */
+  const aceMock = (course: Course, p: Progress): Progress => {
+    const bp = course.curriculum.mocks.find((m) => m.grade === p.settings.goal)!;
+    const paper = buildMock(course, p, bp, rng());
+    let q = startMock(p, bp.grade, paper, bp.minutes, 0);
+    paper.questionIds.forEach((id, i) => {
+      q = answerMock(q, i, course.questions.get(id)!.question.answer);
+    });
+    return finishMock(course, q, 1000, D0).progress;
+  };
+
+  it('教材の無い単元へは進ませず、次の、教材のある単元を出す', () => {
+    const course = oneGradeCourse({ missing: ['g2'] });
+    let p = begin();
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'g1', phase: 'start' }]);
+    p = takeCheck(course, p, 'g1', D0).progress;
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'k1', phase: 'start' }]);
+    // 学習中の単元の続きも、これまでどおり出す
+    const retrying = takeCheck(course, p, 'k1', D0, 3).progress;
+    expect(planToday(course, retrying, D0, rng())).toEqual([{ kind: 'unit', unitId: 'k1', phase: 'continue' }]);
+  });
+  it('教材のある単元を終えたら、準備中の単元の数を添えて休みにする（総仕上げの模試・受験の目安へは進めない）', () => {
+    const course = oneGradeCourse({ missing: ['g2'] });
+    const p = passAll(course, begin(), ['g1', 'k1'], D0);
+    // 模試そのものは組めるが、ルートの途中なので勧めない
+    expect(mockAvailable(course, course.curriculum.mocks[0]!)).toBe(true);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    // 模試を自分で受けて安全圏に届いても、「受験の目安に届いた」とは言わない
+    const aced = aceMock(course, p);
+    expect(planToday(course, aced, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    expect(computeReadiness(course, aced)).toMatchObject({ total: 3, available: 2, done: 2, lastMockPercent: 100, ready: false });
+    // 復習があれば、復習が先
+    const steps = planToday(course, p, addDays(D0, 1), rng());
+    expect(steps.map((s) => s.kind)).toEqual(['review', 'rest']);
+    expect(steps[1]).toEqual({ kind: 'rest', unready: 1 });
+  });
+  it('教材が 1 つも無ければ、最初から準備中になる', () => {
+    const course = oneGradeCourse({ missing: ['g1', 'g2', 'k1'] });
+    expect(planToday(course, begin(), D0, rng())).toEqual([{ kind: 'rest', unready: 3 }]);
+    expect(computeReadiness(course, begin())).toMatchObject({ total: 3, available: 0, done: 0, ready: false });
+  });
+  it('教材がそろっていれば、準備中にはしない（今日の分を終えたときの休みには、数が付かない）', () => {
+    const course = oneGradeCourse();
+    const p = passAll(course, begin(), ['g1', 'g2', 'k1'], D0);
+    expect(computeReadiness(course, p)).toMatchObject({ total: 3, available: 3, done: 3 });
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'mock', grade: 1, reason: 'first' }]);
+    // 模試を組めないときは、やることが無いので休み
+    course.curriculum.mocks[0]!.domains = { kenri: 99 };
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest' }]);
+  });
+  it('下の級に教材の無い単元が残っているうちは、その級の腕試しの模試を勧めず、教材のある単元を先へ進む', () => {
+    const course = fixtureCourse({ missing: ['a2'] });
+    const bp4 = course.curriculum.mocks.find((m) => m.grade === 4)!;
+    // 4級の模試は、a1 の問題だけで組めるようにしておく（組めるのに勧めないことを確かめる）
+    bp4.domains = { summary: 6 };
+    expect(mockAvailable(course, bp4)).toBe(true);
+    let p = passAll(course, start(3), ['a1'], D0);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'b1', phase: 'start' }]);
+    p = passAll(course, p, ['b1', 'b2'], D0);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    expect(computeReadiness(course, p)).toMatchObject({ total: 4, available: 3, done: 3, ready: false });
+  });
+});

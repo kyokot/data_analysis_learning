@@ -55,8 +55,8 @@ export const addGen: QuestionGenerator = {
   },
 };
 
-/** 補習 1・4級 2・3級 2 の小さなコース（withGenerators で a1 に類題を付ける） */
-export function fixtureCourse(opts: { withGenerators?: boolean } = {}): Course {
+/** 補習 1・4級 2・3級 2 の小さなコース（withGenerators で a1 に類題を付ける。missing に書いた単元は、教材がまだ無いものとして作る） */
+export function fixtureCourse(opts: { withGenerators?: boolean; missing?: string[] } = {}): Course {
   const deck = (unitId: string, n: number) => ({ unitId, cards: Array.from({ length: n }, (_, i) => ({ id: `${unitId}-c${String(i + 1).padStart(2, '0')}`, kind: 'term' as const, front: `${unitId} ${i}`, back: 'back' })) });
   const curriculum: Curriculum = {
     domains: [
@@ -89,7 +89,8 @@ export function fixtureCourse(opts: { withGenerators?: boolean } = {}): Course {
     { unitId: 'b1', lesson, questions: questions('b1', 3, 8, 4) },
     { unitId: 'b2', lesson, questions: questions('b2', 3, 8, 4) },
   ];
-  return buildCourse(curriculum, contents, { providers: [], links: [] }, opts.withGenerators ? [addGen] : [], [deck('a1', 6), deck('a2', 6), deck('b1', 12)]);
+  const ready = contents.filter((c) => !(opts.missing ?? []).includes(c.unitId));
+  return buildCourse(curriculum, ready, { providers: [], links: [] }, opts.withGenerators ? [addGen] : [], [deck('a1', 6), deck('a2', 6), deck('b1', 12)]);
 }
 
 /**
@@ -134,7 +135,7 @@ export function oneGradeCourse(opts: { missing?: string[] } = {}): Course {
 }
 
 /** 中身のない受験ガイド（テスト用の教材一式に入れる） */
-export const emptyExamGuide: ExamGuide = { checkedOn: '2026-12-08', basis: 'b', grades: [], links: [], books: [] };
+export const emptyExamGuide: ExamGuide = { checkedOn: '2026-12-08', basis: 'b', summary: 's', exams: [], links: [], books: [] };
 
 /**
  * 級が 1 つだけの、テスト用の資格（目標は grade 1 だけ。保存場所もテスト用）。load は oneGradeCourse の教材を返す。
@@ -151,7 +152,7 @@ export function oneGradeMeta(overrides: Partial<QualificationMeta> = {}): Qualif
     goals: [{ grade: 1, label: '本試験' }],
     defaultGoal: 1,
     disclaimer: 'テスト用です。',
-    texts: { examDateNote: 'n', unofficialNote: 'n', mockTips: [], guideTips: [], aboutNotes: [], externalLabel: '問題集', trademark: 't' },
+    texts: { examDateNote: 'n', unofficialNote: 'n', verifyNote: 'v', mockTips: [], guideTips: [], curriculumBasis: 'c', makingNote: 'm', reviewer: 'r', reference: 'f', aboutNotes: [], externalLabel: '問題集', trademark: 't' },
     storageKey: 'toukei-michishirube.progress.v1.fixture',
     load: async () => ({ meta, course: oneGradeCourse(), examGuide: emptyExamGuide, blindVerified: {} }),
     ...overrides,

@@ -195,6 +195,21 @@ export function previewEnabled(): boolean {
   return readItem(PREVIEW_KEY) === '1';
 }
 
+/**
+ * URL の ?preview=1 で、公開前の資格も選べるようにする（この端末に印を残す）。?preview=0 で印を消す。
+ * 起動時、開く資格を決める前に呼ぶ。search には location.search を渡す。
+ */
+export function applyPreviewParam(search: string): void {
+  const value = new URLSearchParams(search).get('preview');
+  if (value !== '1' && value !== '0') return;
+  try {
+    if (value === '1') localStorage.setItem(PREVIEW_KEY, '1');
+    else localStorage.removeItem(PREVIEW_KEY);
+  } catch {
+    // 保存領域が使えないときは、何もしない
+  }
+}
+
 /** 最後に開いた資格を覚えておく（次に起動したときに、その資格を開く） */
 export function writePointer(id: QualificationId): void {
   try {

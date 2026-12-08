@@ -6,6 +6,9 @@
  *   3. 下の級の範囲を終えた直後の、その級の模試（統計検定で 3級が目標の人には、4級模試を腕試しとして）
  *   4. 次の単元
  *   5. すべての単元を終えたら、目標の級の模試 → 弱点の補強 → 受験の目安
+ *
+ * 教材がまだ無い単元（作成中の資格）へは進ませない。教材のある単元を先へ進み、
+ * 残りが教材の無い単元だけになったら「この先の単元は準備中」として休みにする。
  */
 import type { Grade, MockBlueprint, Unit } from '../content/types.ts';
 import { addDays, diffDays, type DateStr } from './dates.ts';
@@ -19,7 +22,8 @@ export type Step =
   | { kind: 'mock'; grade: Grade; reason: 'milestone' | 'first' | 'retry' }
   | { kind: 'weak'; grade: Grade; unitIds: string[] }
   | { kind: 'ready'; grade: Grade }
-  | { kind: 'rest' };
+  /** 今日やることは無い。unready があるときは、この先の単元（その数）が準備中で進めない */
+  | { kind: 'rest'; unready?: number };
 
 export function isDone(p: Progress, unitId: string): boolean {
   const s = unitProgress(p, unitId).status;
@@ -57,13 +61,17 @@ export function planToday(course: Course, p: Progress, today: DateStr, rng: Rng)
   const reviewCount = reviewQuestionCount(plan);
   if (reviewCount > 0) steps.push({ kind: 'review', plan, questions: reviewCount });
 
-  const route = routeUnits(course, goal).filter((u) => course.content.has(u.id));
+  // 学習者を進ませるのは、教材のある単元だけ（教材の無い単元は飛ばして、次の教材のある単元へ）
+  const whole = routeUnits(course, goal);
+  const route = whole.filter((u) => course.content.has(u.id));
+  /** まだ終えていない、教材の無い単元の数 */
+  const unready = whole.filter((u) => !course.content.has(u.id) && !isDone(p, u.id)).length;
   const learning = route.find((u) => unitProgress(p, u.id).status === 'learning');
   if (learning) steps.push({ kind: 'unit', unitId: learning.id, phase: 'continue' });
 
-  // 目標より下の級の模試: その級の単元をすべて終えたら、腕試しとして 1 回だけ勧める
+  // 目標より下の級の模試: その級の単元をすべて終えたら（教材の無い単元が残っていれば、まだ）、腕試しとして 1 回だけ勧める
   for (const m of course.curriculum.mocks.filter((b) => b.grade > goal)) {
-    const lower = gradeUnits(course, m.grade).filter((u) => course.content.has(u.id));
+    const lower = gradeUnits(course, m.grade);
     if (lower.length > 0 && lower.every((u) => isDone(p, u.id)) && !latestMock(p, m.grade) && mockAvailable(course, m)) {
       steps.push({ kind: 'mock', grade: m.grade, reason: 'milestone' });
     }
@@ -72,7 +80,10 @@ export function planToday(course: Course, p: Progress, today: DateStr, rng: Rng)
   const next = route.find((u) => unitProgress(p, u.id).status === 'new');
   if (next && !learning) steps.push({ kind: 'unit', unitId: next.id, phase: 'start' });
 
-  if (route.length > 0 && route.every((u) => isDone(p, u.id))) {
+  if (unready > 0) {
+    // 教材のある単元を終えても、ルートはまだ途中。総仕上げ（模試・受験の目安）へは進めず、続きができるまで待つ
+    if (!learning && !next) steps.push({ kind: 'rest', unready });
+  } else if (route.length > 0 && route.every((u) => isDone(p, u.id))) {
     const bp = blueprintFor(course, goal);
     const last = latestMock(p, goal);
     // 問題がそろっていない模試は勧めない
@@ -146,6 +157,8 @@ export function unitSummary(course: Course, p: Progress, unit: Unit): UnitSummar
 export interface Readiness {
   goal: Grade;
   total: number;
+  /** total のうち、教材ができていて学べる単元の数（作成中の資格では total より少ない） */
+  available: number;
   done: number;
   mastered: number;
   lastMock?: MockResult;
@@ -170,6 +183,7 @@ export function computeReadiness(course: Course, p: Progress): Readiness {
   return {
     goal,
     total: route.length,
+    available: route.filter((u) => course.content.has(u.id)).length,
     done,
     mastered,
     lastMock,

@@ -290,6 +290,10 @@ export interface Question {
    * 誤答には「どんな取り違えでこの答えになるか」、正答には「正しい」と短く書く。
    */
   choiceNotes: RichText[];
+  /** 選択肢ごとの根拠（法令名＋条など。例: 宅建業法35条1項）。choices と同じ長さ。根拠を示す資格だけが書く */
+  choiceBasis?: string[];
+  /** 問題全体の根拠（法令名＋条など） */
+  basis?: string;
 }
 
 export interface UnitContent {
@@ -315,6 +319,8 @@ export interface Card {
   sayFront?: string;
   /** 読み上げ用の裏（数式を含むときは必須） */
   sayBack?: string;
+  /** 根拠（法令名＋条など）。裏に小さく添える */
+  basis?: string;
 }
 
 export interface CardDeck {
@@ -388,19 +394,13 @@ export interface ResourceCatalog {
 export interface ExamGuide {
   checkedOn: string;
   basis: string;
-  grades: {
-    grade: Grade;
-    level: string;
-    format: string;
-    questions: string;
-    minutes: string;
-    passLine: string;
-    fee: string;
-    tools: string;
-    result?: string;
-    scope?: string;
-  }[];
+  /** 資料室の一覧に添える、受験ガイドの中身の一言（例: 試験の形式・申込先・当日の持ち物・公式問題集） */
+  summary: string;
+  /** 試験ごとの表。級のある資格は級ごとに 1 つ。rows は上から順にそのまま出す（例: 形式・問題数・試験時間・合格基準・受験料） */
+  exams: { title: string; rows: { label: string; value: string }[] }[];
   links: { title: string; url: string; note?: string }[];
+  /** 「買うなら、この本」の前置き */
+  booksNote?: string;
   books: { title: string; publisher: string; price: string; note: string }[];
 }
 
@@ -423,22 +423,40 @@ export interface QualificationGoal {
 
 /** 資格ごとに変わる画面の文（カリキュラムと受験ガイドに入らないもの） */
 export interface QualificationTexts {
+  /** 目標の名前の前に付ける言葉（例: 統計検定 →「統計検定3級」）。目標の名前だけで通じる資格では書かない */
+  goalPrefix?: string;
+  /** 目標の段階の呼び名（例: 級 →「目標の級」）。目標が 1 つだけの資格では書かない */
+  gradeWord?: string;
   /** 最初の設定: 目標の選び方の補足（目標が 1 つだけの資格では書かない） */
   goalNote?: string;
   /** 最初の設定: 受験予定日の補足 */
   examDateNote: string;
   /** 最初の設定: 試験の実施団体とは関係がないことを伝える一文 */
   unofficialNote: string;
+  /** 最初の設定: 問題と要点の確かめ方と、その限界（「…AIを使って作成しています。」に続ける文） */
+  verifyNote: string;
   /** 模試を始める前の注意（時計の注意のあとに並べる） */
   mockTips: string[];
   /** 受験ガイドの「当日までにやっておくこと」 */
   guideTips: string[];
+  /** 「このサイトについて」: 単元の分け方のよりどころ（「…、学ぶ内容を小さな単元に分け、」に続ける。例: 公式の出題範囲表をもとに） */
+  curriculumBasis: string;
+  /** 「このサイトについて」: 作るときの確かめ方（「作成にはAIを使い、」に続ける文） */
+  makingNote: string;
+  /** 「このサイトについて」: 監修を受けていない専門家（「…による監修も受けていません」に続ける。例: 統計の専門家） */
+  reviewer: string;
+  /** 「このサイトについて」: 疑問に思ったときに確かめる先（「…で確かめ、」に続ける。例: 公式テキスト） */
+  reference: string;
   /** 「このサイトについて」に添える、教材の作りの補足 */
   aboutNotes: string[];
-  /** 外部の模試・問題集の得点を記録するときの、名前の初期値 */
+  /** 仕上げに使う外部の問題集などの呼び名（例: 公式問題集）。得点を記録するときの名前の初期値にも使う */
   externalLabel: string;
   /** フッターに出す、商標と非公式であることの一文 */
   trademark: string;
+  /** 補習をすすめるときの前置き（例: 計算に不安があれば）。補習のある資格だけが書く */
+  refresherLead?: string;
+  /** 学習ルートの補習の欄に添える説明。補習のある資格だけが書く */
+  supportNote?: string;
 }
 
 /** 教材の量の決まり（1 単元あたり）。資格ごとに qualification.json の rules で変えられる */
@@ -459,7 +477,7 @@ export interface QualificationManifest {
   id: QualificationId;
   /** 資格の名前（例: 統計検定4級・3級） */
   name: string;
-  /** 短い名前（例: 統計検定）。目標の名前の前に付けて「統計検定3級」のように使う */
+  /** 短い名前（例: 統計検定） */
   shortName: string;
   /** この資格を選んでいるときのサイトの名前（例: 統計みちしるべ） */
   appName: string;

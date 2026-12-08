@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
-import { course } from '../content/index.ts';
+import { course, qualification } from '../content/index.ts';
 import type { Grade, Unit } from '../content/types.ts';
 import { gradeUnits, isSupportUnit, unitProgress, type Progress } from '../engine/model.ts';
 import { blueprintFor, isDone, latestMock, mockPercent, planToday } from '../engine/planner.ts';
+import { mockAvailable } from '../engine/select.ts';
 import { useProgress } from '../store/store.ts';
 import { rng, StatusChip } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { Link } from '../ui/router.tsx';
+import { goalFieldName, goalLabel, hasGoalChoice, mockName, routeGrades } from '../ui/wording.ts';
 
 function Node({ unit, index, p, next }: { unit: Unit; index: number; p: Progress; next: boolean }) {
   const up = unitProgress(p, unit.id);
@@ -27,7 +29,7 @@ function Node({ unit, index, p, next }: { unit: Unit; index: number; p: Progress
               確認テスト {up.lastCheck.correct}/{up.lastCheck.total}
             </span>
           ) : null}
-          {!has ? <span>確認テストは準備中</span> : null}
+          {!has ? <span>準備中</span> : null}
         </span>
       </Link>
     </li>
@@ -44,12 +46,12 @@ function MockNode({ grade, p }: { grade: Grade; p: Progress }) {
         <span />
       </span>
       <Link to={{ name: 'mock' }} className="trail__link">
-        <span className="trail__title">{grade}級の模試</span>
+        <span className="trail__title">{mockName(qualification, grade, bp)}</span>
         <span className="trail__meta">
           <span>
             {bp.questions}問・{bp.minutes}分
           </span>
-          {last ? <span className="num">直近 {mockPercent(last)}%</span> : <span>未受験</span>}
+          {last ? <span className="num">直近 {mockPercent(last)}%</span> : mockAvailable(course, bp) ? <span>未受験</span> : <span>準備中</span>}
         </span>
       </Link>
     </li>
@@ -64,24 +66,33 @@ export function RoutePage() {
     const s = planToday(course, p, today, rng).find((x) => x.kind === 'unit');
     return s?.kind === 'unit' ? s.unitId : undefined;
   }, [p, today]);
-  const grades: Grade[] = goal === 3 ? [4, 3] : [4];
+  const grades = routeGrades(qualification, goal);
+  const choice = hasGoalChoice(qualification);
   const support = course.curriculum.units.filter((u) => isSupportUnit(course, u));
+  const supportStage = course.curriculum.stages.find((s) => s.support);
 
   return (
     <div className="stack stack--lg">
       <div className="stack">
         <h1 className="page-title">学習ルート</h1>
-        <p className="muted small">上から順に進みます。知っている単元は、確認テストに合格すれば先へ進めます。目標の級は資料室の「設定とバックアップ」で変えられます。</p>
+        <p className="muted small">
+          上から順に進みます。知っている単元は、確認テストに合格すれば先へ進めます。{choice ? `${goalFieldName(qualification)}は資料室の「設定とバックアップ」で変えられます。` : ''}
+        </p>
       </div>
-      {grades.map((g) => {
+      {grades.map((g, gi) => {
         const units = gradeUnits(course, g);
         const stages = course.curriculum.stages.filter((s) => units.some((u) => u.stageId === s.id));
+        if (stages.length === 0) return null;
+        // 2 つめからは、前の級からの差分のコース（上の級の範囲は、下の級の範囲を含む）
+        const title = `${goalLabel(qualification, g)}コース${gi > 0 ? `（${goalLabel(qualification, grades[gi - 1]!)}からの差分）` : ''}`;
         let n = 0;
         return (
-          <section key={g} className="stack" aria-labelledby={`course-${g}`}>
-            <h2 className="section-title" id={`course-${g}`}>
-              {g === 4 ? '4級コース' : '3級コース（4級からの差分）'}
-            </h2>
+          <section key={g} className="stack" aria-labelledby={choice ? `course-${g}` : undefined} aria-label={choice ? undefined : '学習する単元'}>
+            {choice ? (
+              <h2 className="section-title" id={`course-${g}`}>
+                {title}
+              </h2>
+            ) : null}
             {stages.map((s) => (
               <div key={s.id} className="stack">
                 <div>
@@ -101,23 +112,25 @@ export function RoutePage() {
           </section>
         );
       })}
-      <section className="card stack" aria-labelledby="support">
-        <h2 className="section-title" id="support">
-          数学の補習（必要なときだけ）
-        </h2>
-        <p className="small muted">計算でつまずいたときに戻る場所です。必要になる単元の直前にも案内します。</p>
-        <ul className="step-list">
-          {support.map((u) => (
-            <li key={u.id}>
-              <div className="step-list__body">
-                <Link to={{ name: 'unit', id: u.id }}>{u.title}</Link>
-                <p className="small muted">目安{u.minutes}分</p>
-              </div>
-              <StatusChip status={unitProgress(p, u.id).status} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      {support.length > 0 ? (
+        <section className="card stack" aria-labelledby="support">
+          <h2 className="section-title" id="support">
+            {supportStage?.title ?? '補習'}（必要なときだけ）
+          </h2>
+          <p className="small muted">{qualification.texts.supportNote ?? 'つまずいたときに戻る場所です。必要になる単元の直前にも案内します。'}</p>
+          <ul className="step-list">
+            {support.map((u) => (
+              <li key={u.id}>
+                <div className="step-list__body">
+                  <Link to={{ name: 'unit', id: u.id }}>{u.title}</Link>
+                  <p className="small muted">目安{u.minutes}分</p>
+                </div>
+                <StatusChip status={unitProgress(p, u.id).status} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

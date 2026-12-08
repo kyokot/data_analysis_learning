@@ -64,6 +64,11 @@ function Mark({ good }: { good: boolean }) {
   );
 }
 
+/** 根拠（法令名＋条など）。根拠を持つ資格の問題にだけ、小さく添える */
+function Basis({ text }: { text: string | undefined }) {
+  return text ? <p className="basis">根拠: {text}</p> : null;
+}
+
 /** 答えたあとの解説。選んだ誤答が「どんな取り違えか」を最初に見せる */
 export function Feedback({ q, choice, headingRef }: { q: Question; choice: number | null; headingRef?: React.Ref<HTMLDivElement> }) {
   const good = choice === q.answer;
@@ -77,6 +82,7 @@ export function Feedback({ q, choice, headingRef }: { q: Question; choice: numbe
         <div className="yours">
           <p className="feedback__label">あなたの答え（{MARKS[choice]}）について</p>
           <Rich text={q.choiceNotes[choice] ?? ''} />
+          <Basis text={q.choiceBasis?.[choice]} />
         </div>
       ) : null}
       <div>
@@ -84,16 +90,27 @@ export function Feedback({ q, choice, headingRef }: { q: Question; choice: numbe
           正答は {MARKS[q.answer]} — 考え方
         </p>
         <Rich text={q.explanation} />
+        <Basis text={q.basis} />
       </div>
       <details>
         <summary>ほかの選択肢はなぜ違う？</summary>
         <ol className="note-list">
-          {q.choiceNotes.map((n, i) => (
-            <li key={i}>
-              <span className="num">{MARKS[i]}</span>
-              <Rich text={n} />
-            </li>
-          ))}
+          {q.choiceNotes.map((n, i) => {
+            const basis = q.choiceBasis?.[i];
+            return (
+              <li key={i}>
+                <span className="num">{MARKS[i]}</span>
+                {basis ? (
+                  <div>
+                    <Rich text={n} />
+                    <Basis text={basis} />
+                  </div>
+                ) : (
+                  <Rich text={n} />
+                )}
+              </li>
+            );
+          })}
         </ol>
       </details>
       <p className="small muted">

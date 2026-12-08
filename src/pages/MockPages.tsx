@@ -1,17 +1,18 @@
 /** 模試: 案内 → 受験（制限時間つき）→ 結果 */
 import { useEffect, useState } from 'react';
-import { course } from '../content/index.ts';
-import type { Grade } from '../content/types.ts';
+import { course, qualification } from '../content/index.ts';
+import type { Grade, MockBlueprint } from '../content/types.ts';
 import { formatJa } from '../engine/dates.ts';
-import { gradeUnits, lookup } from '../engine/model.ts';
+import { lookup, routeUnits } from '../engine/model.ts';
 import { blueprintFor, isDone, missedUnits, mockPercent } from '../engine/planner.ts';
 import { abandonMock, answerMock, finishMock, flagMock, startMock } from '../engine/progress.ts';
-import { buildMock } from '../engine/select.ts';
+import { buildMock, mockAvailable } from '../engine/select.ts';
 import { getProgress, update, useProgress } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useNow, useToday } from '../ui/hooks.ts';
 import { Feedback, QuestionView } from '../ui/Quiz.tsx';
 import { Link, navigate } from '../ui/router.tsx';
+import { goalLabel, mockFormat, mockName, passWording, ratioJa, routeGrades } from '../ui/wording.ts';
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -24,12 +25,17 @@ export function MockHub() {
   const p = useProgress();
   const [asking, setAsking] = useState<Grade | null>(null);
   const [discard, setDiscard] = useState(false);
-  const grades: Grade[] = p.settings.goal === 3 ? [4, 3] : [4];
+  const texts = qualification.texts;
+  // 目標までに通る級の模試を、やさしい順に並べる
+  const blueprints = routeGrades(qualification, p.settings.goal)
+    .map((g) => blueprintFor(course, g))
+    .filter((bp): bp is MockBlueprint => !!bp);
   const now = useNow(30_000);
 
   const start = (grade: Grade) => {
     const bp = blueprintFor(course, grade);
-    if (!bp) return;
+    // 問題がそろっていない模試は始めない
+    if (!bp || !mockAvailable(course, bp)) return;
     const paper = buildMock(course, getProgress(), bp, rng);
     update((prev) => startMock(prev, grade, paper, bp.minutes, Date.now()));
     navigate({ name: 'mockrun' });
@@ -40,13 +46,13 @@ export function MockHub() {
     <div className="stack stack--lg">
       <div className="stack">
         <h1 className="page-title">模試</h1>
-        <p className="muted small">本試験と同じ30問・60分。模試専用に取り置いた問題から出すので、確認テストや復習で見た問題は原則として出ません。</p>
+        <p className="muted small">{mockFormat(blueprints)}模試専用に取り置いた問題から出すので、確認テストや復習で見た問題は原則として出ません。</p>
       </div>
 
       {p.activeMock ? (
         <section className="step-card">
           <p className="eyebrow">受験中</p>
-          <h2 className="step-card__title">{p.activeMock.grade}級の模試が途中です</h2>
+          <h2 className="step-card__title">{mockName(qualification, p.activeMock.grade, blueprintFor(course, p.activeMock.grade))}が途中です</h2>
           <p>
             残り時間 <span className="num">{clock(p.activeMock.endsAt - now)}</span>
             （時計は止まりません）。
@@ -74,38 +80,46 @@ export function MockHub() {
         </section>
       ) : null}
 
-      {grades.map((g) => {
-        const bp = blueprintFor(course, g);
-        if (!bp) return null;
-        const units = (g === 3 ? [...gradeUnits(course, 4), ...gradeUnits(course, 3)] : gradeUnits(course, 4)).filter((u) => (bp.domains[u.domain] ?? 0) > 0);
+      {blueprints.map((bp) => {
+        const g = bp.grade;
+        const name = mockName(qualification, g, bp);
+        const pass = passWording(bp);
+        // 下の級の範囲も出題する模試では、その級の名前を添える
+        const lower = routeGrades(qualification, g)
+          .filter((x) => x !== g)
+          .map((x) => goalLabel(qualification, x));
+        const units = routeUnits(course, g).filter((u) => (bp.domains[u.domain] ?? 0) > 0);
         const done = units.filter((u) => isDone(p, u.id)).length;
         const pool = units.flatMap((u) => course.content.get(u.id)?.questions ?? []).filter((q) => q.pool === 'exam' && q.grade >= g);
         const unseen = pool.filter((q) => (p.questions[q.id]?.seen ?? 0) === 0).length;
-        const paper = buildMock(course, p, bp, () => 0.5);
-        const available = paper.questionIds.length >= bp.questions;
+        const available = mockAvailable(course, bp);
         const history = p.mocks.filter((m) => m.grade === g);
         return (
           <section className="card stack" key={g} aria-labelledby={`mock-${g}`}>
             <h2 className="section-title" id={`mock-${g}`}>
-              {g}級の模試
+              {name}
             </h2>
             <p>
-              {bp.questions}問・{bp.minutes}分・本試験の合格基準は{bp.passLine}点。{g === 3 ? '4級の範囲も含めて出題します。' : ''}
+              {pass.hub}
+              {lower.length > 0 ? `${lower.join('・')}の範囲も含めて出題します。` : ''}
             </p>
-            <ul className="bullets small">
-              <li>
-                <span>
-                  範囲の単元 {units.length}のうち <b className="num">{done}</b> 単元に合格済み。{done < units.length ? 'まだ学んでいない単元の問題も出ます。' : ''}
-                </span>
-              </li>
-              <li>
-                <span>
-                  まだ見ていない模試専用問題: <b className="num">{unseen}</b>問（全{pool.length}問）。{unseen < bp.questions ? '次の模試には、見たことのある問題が混じります。' : ''}
-                </span>
-              </li>
-            </ul>
+            {pass.note ? <p className="small muted">{pass.note}</p> : null}
+            {available ? (
+              <ul className="bullets small">
+                <li>
+                  <span>
+                    範囲の単元 {units.length}のうち <b className="num">{done}</b> 単元に合格済み。{done < units.length ? 'まだ学んでいない単元の問題も出ます。' : ''}
+                  </span>
+                </li>
+                <li>
+                  <span>
+                    まだ見ていない模試専用問題: <b className="num">{unseen}</b>問（全{pool.length}問）。{unseen < bp.questions ? '次の模試には、見たことのある問題が混じります。' : ''}
+                  </span>
+                </li>
+              </ul>
+            ) : null}
             {!available ? (
-              <p className="notice">この級の模試は準備中です（問題がそろっていません）。</p>
+              <p className="notice">模試は、教材がそろってから使えます。</p>
             ) : p.activeMock ? null : asking === g ? (
               <div className="notice notice--accent stack">
                 <p>
@@ -113,8 +127,9 @@ export function MockHub() {
                 </p>
                 <ul className="bullets small">
                   <li><span>開始すると{bp.minutes}分の時計が動き、途中で閉じても止まりません。</span></li>
-                  <li><span>電卓（四則演算・百分率・平方根）と筆記用具を用意しましょう。本試験でも電卓を持ち込めます。</span></li>
-                  <li><span>1問あたり平均2分です。迷う問題は「見直し」の印を付けて先へ進みましょう。</span></li>
+                  {texts.mockTips.map((tip, i) => (
+                    <li key={i}><span>{tip}</span></li>
+                  ))}
                 </ul>
                 <div className="row">
                   <button type="button" className="btn btn--primary" onClick={() => start(g)}>
@@ -127,7 +142,7 @@ export function MockHub() {
               </div>
             ) : (
               <button type="button" className="btn btn--primary btn--block" onClick={() => setAsking(g)}>
-                {g}級の模試を受ける
+                {name}を受ける
               </button>
             )}
             {history.length > 0 ? (
@@ -153,7 +168,7 @@ export function MockHub() {
       })}
 
       <p className="notice small">
-        模試の問題は当サイトのオリジナルで、難しさは本試験に合わせて較正されていません。正答率は目安です。受験前の最終確認には、公式問題集（<Link to={{ name: 'guide' }}>受験ガイド</Link>）をおすすめします。
+        模試の問題は当サイトのオリジナルで、難しさは本試験に合わせて較正されていません。正答率は目安です。受験前の最終確認には、{texts.externalLabel}（<Link to={{ name: 'guide' }}>受験ガイド</Link>）をおすすめします。
       </p>
     </div>
   );
@@ -328,14 +343,14 @@ export function MockResultPage({ id }: { id: string }) {
     })
     .filter((d) => d.total > 0);
   const weak = missedUnits(course, m);
-  const pass = bp ? percent >= bp.passLine : false;
-  const safe = bp ? percent >= bp.safeLine : false;
+  const wording = bp ? passWording(bp) : undefined;
+  const verdict = wording?.verdict(percent);
 
   return (
     <div className="stack stack--lg">
       <div>
         <p className="eyebrow">
-          {formatJa(m.date)}・{m.grade}級の模試
+          {formatJa(m.date)}・{mockName(qualification, m.grade, bp)}
         </p>
         <h1 className="page-title">模試の結果</h1>
       </div>
@@ -347,17 +362,16 @@ export function MockResultPage({ id }: { id: string }) {
           </span>
         </p>
         <p className="row">
-          <span className={`chip ${safe ? 'chip--good' : pass ? 'chip--accent' : 'chip--warn'}`}>
-            {safe ? `安全圏（${bp?.safeLine}%以上）` : pass ? `合格基準（${bp?.passLine}点）以上・安全圏まであと少し` : `合格基準（${bp?.passLine}点）に届いていません`}
-          </span>
+          {verdict ? <span className={`chip ${verdict.level === 'safe' ? 'chip--good' : verdict.level === 'pass' ? 'chip--accent' : 'chip--warn'}`}>{verdict.text}</span> : null}
           <span className="small muted num">所要時間 {Math.round(m.seconds / 60)}分</span>
         </p>
+        {wording?.note ? <p className="small muted">{wording.note}</p> : null}
         <p className="small">
           初見の問題 {m.unseen}問のうち <b className="num">{m.unseenCorrect}</b>問正解
           {m.unseen > 0 ? `（${Math.round((m.unseenCorrect / m.unseen) * 100)}%）` : ''}。
           {m.unseen < total ? '見たことのある問題を含むため、全体の正答率は実力より高く出ている可能性があります。' : ''}
         </p>
-        <p className="small muted">本試験は出題のばらつきがあるため、初見の問題で安定して8割を取れることを受験の目安にしています。この正答率は本試験の合否を保証するものではありません。</p>
+        <p className="small muted">本試験は出題のばらつきがあるため、初見の問題で安定して{ratioJa(bp?.safeLine ?? 80)}を取れることを受験の目安にしています。この正答率は本試験の合否を保証するものではありません。</p>
       </section>
 
       <section className="card stack">

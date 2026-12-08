@@ -39,6 +39,7 @@ import { seededRng } from '../src/engine/rng.ts';
 import { pickCheckQuestions } from '../src/engine/select.ts';
 import { qualificationMeta, type QualificationMeta } from '../src/qualifications.ts';
 import {
+  applyPreviewParam,
   bootQualification,
   chooseBootQualification,
   exportBackup,
@@ -46,6 +47,7 @@ import {
   loadProgress,
   POINTER_KEY,
   PREVIEW_KEY,
+  previewEnabled,
   readRecord,
   sanitizeProgress,
   saveProgress,
@@ -222,6 +224,34 @@ describe('起動時に開く資格', () => {
     expect([...env.items.keys()].sort()).toEqual([PREVIEW_KEY, STORAGE_KEY, POINTER_KEY].sort());
     expect(env.items.get(STORAGE_KEY)).toBe(JSON.stringify(toukeiRecord()));
   });
+  it('URL の ?preview=1 で公開前の資格を選べるようにし、?preview=0 で元に戻す（ほかの値や、印の無い URL では何も変えない）', () => {
+    const hidden = [toukei, oneGradeMeta({ status: 'hidden' })];
+    env.items.set(POINTER_KEY, 'takken');
+    expect(previewEnabled()).toBe(false);
+    for (const search of ['', '?', '?preview', '?preview=', '?preview=2', '?preview=true', '?other=1']) applyPreviewParam(search);
+    expect(env.items.has(PREVIEW_KEY)).toBe(false);
+    expect(bootQualification(hidden)).toBe('toukei');
+
+    applyPreviewParam('?preview=1');
+    expect(env.items.get(PREVIEW_KEY)).toBe('1');
+    expect(previewEnabled()).toBe(true);
+    expect(bootQualification(hidden)).toBe('takken');
+    // 印は端末に残るので、次からは URL に付けなくてよい
+    for (const search of ['', '?preview=2', '?other=1']) applyPreviewParam(search);
+    expect(previewEnabled()).toBe(true);
+
+    applyPreviewParam('?a=b&preview=0');
+    expect(env.items.has(PREVIEW_KEY)).toBe(false);
+    expect(previewEnabled()).toBe(false);
+    expect(bootQualification(hidden)).toBe('toukei');
+    // 進み具合と「最後に開いた資格」には触れない
+    expect([...env.items.keys()]).toEqual([POINTER_KEY]);
+  });
+  it('保存領域が使えないときは、?preview=1 でも何も起きない（落ちない）', () => {
+    env.flags.failing = true;
+    expect(() => applyPreviewParam('?preview=1')).not.toThrow();
+    expect(previewEnabled()).toBe(false);
+  });
 });
 
 describe('バックアップの形式', () => {
@@ -385,6 +415,16 @@ describe('起動', () => {
 });
 
 describe('資格の切り替え', () => {
+  it('切り替えの入口を出すのは、選べる資格が 2 つ以上あるときだけ（公開前の資格は、印があるときだけ数える）', async () => {
+    expect((await freshApp()).session.canSwitchQualification()).toBe(true);
+    expect((await freshApp({ takken: 'none' })).session.canSwitchQualification()).toBe(false);
+    const hidden = await freshApp({ takken: 'hidden' });
+    expect(hidden.session.canSwitchQualification()).toBe(false);
+    hidden.storage.applyPreviewParam('?preview=1');
+    expect(hidden.session.canSwitchQualification()).toBe(true);
+    hidden.storage.applyPreviewParam('?preview=0');
+    expect(hidden.session.canSwitchQualification()).toBe(false);
+  });
   it('教材・進み具合・最後に開いた資格をまとめて入れ替え、最初の画面へ移る', async () => {
     const a = toukeiRecord();
     env.items.set(STORAGE_KEY, JSON.stringify(a));

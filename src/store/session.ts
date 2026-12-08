@@ -11,9 +11,9 @@
 import { useSyncExternalStore } from 'react';
 import { loadPack, setActivePack } from '../content/index.ts';
 import type { QualificationId } from '../content/types.ts';
-import type { QualificationPack } from '../qualifications.ts';
+import { selectableQualifications, type QualificationPack } from '../qualifications.ts';
 import { navigate } from '../ui/router.tsx';
-import { bootQualification, writePointer, type BackupFile } from './storage.ts';
+import { bootQualification, previewEnabled, writePointer, type BackupFile } from './storage.ts';
 import { activeQualification, openRecord } from './store.ts';
 
 export type Session =
@@ -87,6 +87,11 @@ export async function openQualification(id: QualificationId, opts: OpenOptions =
 export function boot(): Promise<void> {
   const id = bootQualification();
   return id ? openQualification(id) : Promise.resolve();
+}
+
+/** 資格を切り替えられるか（選べる資格が 2 つ以上あるか）。1 つだけのときは、切り替えの入口を画面に出さない */
+export function canSwitchQualification(): boolean {
+  return selectableQualifications(previewEnabled()).length > 1;
 }
 
 /** 資格を切り替える: 教材を読み込み、その資格の記録に入れ替えて、最初の画面（今日）へ移る。次に起動したときも、この資格を開く */

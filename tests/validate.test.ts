@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadBundle } from '../scripts/lib/load-content.ts';
-import type { Curriculum, QualificationManifest, UnitContent } from '../src/content/types.ts';
-import { DEFAULT_RULES, examMinFor, resolveRules, validateAll, validateQualification, validateUniqueUnitIds, type ContentBundle } from '../src/content/validate.ts';
+import type { CardDeck, Curriculum, ExamGuide, QualificationManifest, UnitContent } from '../src/content/types.ts';
+import { DEFAULT_RULES, examMinFor, resolveRules, validateAll, validateExamGuide, validateQualification, validateUniqueUnitIds, type ContentBundle } from '../src/content/validate.ts';
 
 const original = loadBundle('toukei');
 
@@ -156,6 +156,64 @@ describe('補習の単元（support: true のステージの単元）', () => {
     });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('は prerequisites ではなく refreshers に書いてください');
+  });
+});
+
+describe('根拠（法令名＋条など。書くのは、根拠を示す資格だけ）', () => {
+  const id = unitOfGrade(original.curriculum as Curriculum, 3).id;
+  it('問題の全体・選択肢ごと・カードに書ける', () => {
+    const errors = errorsAfter(({ units, bundle }) => {
+      const q = units[id]!.questions[0]!;
+      q.basis = '宅建業法35条';
+      q.choiceBasis = q.choices.map((_, i) => `宅建業法35条1項${i + 1}号`);
+      const deck = Object.values(bundle.cards as Record<string, CardDeck>)[0]!;
+      deck.cards[0]!.basis = '民法177条';
+    });
+    expect(errors).toEqual([]);
+  });
+  it('選択肢ごとの根拠は、選択肢と同じ数だけ書く', () => {
+    const errors = errorsAfter(({ units }) => {
+      const q = units[id]!.questions.find((x) => x.choices.length === 4)!;
+      q.choiceBasis = [...q.choices, '余分'].map(() => '民法177条');
+    }, { only: [id] });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('choiceBasis は choices と同じ数だけ書いてください');
+  });
+  it('空の根拠は書けない', () => {
+    expect(errorsAfter(({ units }) => { units[id]!.questions[0]!.basis = ''; }, { only: [id] })).toHaveLength(1);
+  });
+});
+
+describe('受験ガイド（exam-guide.json）', () => {
+  const guide = original.examGuide as ExamGuide;
+  /** 受験ガイドの写しを書き換えて検証し、エラーの場所を返す */
+  const wheres = (change: (g: ExamGuide) => void): string[] => {
+    const g = structuredClone(guide);
+    change(g);
+    return validateExamGuide(g).map((i) => i.where);
+  };
+  it('そのままならエラーがない（試験ごとの表は、見出しと行をそのまま画面に出す形）', () => {
+    expect(validateExamGuide(guide)).toEqual([]);
+    expect(guide.exams.map((e) => e.title)).toEqual(['統計検定4級', '統計検定3級']);
+    for (const e of guide.exams) expect(e.rows.map((r) => r.label)).toEqual(['レベル', '形式', '問題数', '試験時間', '合格基準', '受験料', '持ち物', '結果', '出題範囲']);
+  });
+  it('表・リンクの形が崩れているとエラーになる', () => {
+    expect(wheres((g) => { g.exams = []; })).toEqual(['exam-guide.json › exams']);
+    expect(wheres((g) => { g.exams[0]!.rows = []; })).toEqual(['exam-guide.json › exams.0.rows']);
+    expect(wheres((g) => { g.exams[0]!.rows[0]!.value = ''; })).toEqual(['exam-guide.json › exams.0.rows.0.value']);
+    expect(wheres((g) => { g.links[0]!.url = 'http://example.com/'; })).toEqual(['exam-guide.json › links.0.url']);
+    expect(wheres((g) => { delete (g as Partial<ExamGuide>).summary; })).toEqual(['exam-guide.json › summary']);
+    // 資格を選べるようになる前の形（級ごとに決まった項目を持つ grades）は受け付けない
+    expect(wheres((g) => { Object.assign(g, { grades: [{ grade: 4, level: 'x' }] }); })).toEqual(['exam-guide.json']);
+    expect(validateExamGuide(null).length).toBeGreaterThan(0);
+  });
+  it('本の紹介と前置きは、無くてもよい', () => {
+    expect(wheres((g) => { g.books = []; delete g.booksNote; })).toEqual([]);
+  });
+  it('教材全体の検証でも確かめる', () => {
+    const errors = errorsAfter(({ bundle }) => { (bundle.examGuide as ExamGuide).exams = []; });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^exam-guide\.json › exams: /);
   });
 });
 
