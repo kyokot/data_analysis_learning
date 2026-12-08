@@ -57,6 +57,19 @@ export function isIOS(): boolean {
   }
 }
 
+/**
+ * ほかのページに埋め込まれて表示されているか（claude.ai のプレビューなど）。
+ * このときホーム画面に追加されるのは埋め込んだ側のページなので、アプリとしては開けない。
+ * ファイルのダウンロードや共有も、埋め込んだ側の設定で止められていることがある。
+ */
+export function isEmbedded(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 /** ホーム画面に追加したアプリとして開いているか */
 export function isStandalone(): boolean {
   try {

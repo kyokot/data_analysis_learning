@@ -8,6 +8,7 @@ import { emptyProgress, type Progress } from '../engine/model.ts';
 import { updateSettings } from '../engine/progress.ts';
 import {
   backupFileName,
+  isEmbedded,
   isIOS,
   isStandalone,
   type PersistState,
@@ -275,6 +276,7 @@ function DeviceStorage({ onboarded }: { onboarded: boolean }) {
   const [result, setResult] = useState<string | null>(null);
   const canInstall = useCanInstall();
   const standalone = isStandalone();
+  const embedded = isEmbedded();
   const ios = isIOS();
   const saving = isPersisted();
   useEffect(() => {
@@ -327,6 +329,10 @@ function DeviceStorage({ onboarded }: { onboarded: boolean }) {
 
       {standalone ? (
         <p className="small muted">ホーム画面に追加したアプリとして開いています。</p>
+      ) : embedded ? (
+        <p className="notice" id="embedded-note">
+          いまは、ほかのページ（claude.ai のプレビューなど）に埋め込まれた表示で開いています。この表示のままホーム画面に追加しても、アプリとしては開けません。ホーム画面に追加するときは、公開したサイトをブラウザで直接開いてから追加してください。
+        </p>
       ) : (
         <>
           {canInstall ? (
@@ -520,6 +526,7 @@ export function DataPage() {
             ファイルを選ぶ
           </button>
         )}
+        {isEmbedded() ? <p className="small muted">埋め込まれた表示（claude.ai のプレビューなど）では、ファイルの保存や読み込みが止められていることがあります。うまくいかないときは、下の「文字列で…」を使ってください。</p> : null}
         <input ref={fileRef} id="restore-file" className="sr-only" type="file" accept=".json,application/json,text/plain" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickFile(e.target.files?.[0])} />
         {onboarded ? <p className="small muted">{p.lastBackupOn ? `最後にバックアップした日: ${ymdJa(p.lastBackupOn)}` : 'まだバックアップしていません。'}</p> : null}
         {pending && pending.from !== 'text' ? confirmBox : null}
