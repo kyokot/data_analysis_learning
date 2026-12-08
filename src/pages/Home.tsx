@@ -182,7 +182,7 @@ export function Home() {
 
       {needBackup ? (
         <p className="notice">
-          進み具合はこの端末のブラウザにだけ保存されています。ブラウザのデータ消去に備えて、<Link to={{ name: 'data' }}>バックアップ</Link>を取っておくと安心です。
+          進み具合はこの端末のブラウザにだけ保存されています。ブラウザのデータ消去や機種変更に備えて、<Link to={{ name: 'data' }}>ファイルに保存</Link>しておくと安心です。
         </p>
       ) : null}
     </div>

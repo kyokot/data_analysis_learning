@@ -152,7 +152,8 @@ export function App() {
     window.scrollTo(0, 0);
   }, [route.name, 'id' in route ? route.id : '']);
 
-  const infoPage = ['about', 'guide', 'figures', 'scope'].includes(route.name);
+  // 最初の設定の前でも開けるページ（「設定とバックアップ」は、別の端末のバックアップから始める人のため）
+  const infoPage = ['about', 'guide', 'figures', 'scope', 'data'].includes(route.name);
 
   return (
     <div className={`shell${focus ? ' shell--focus' : ''}`}>

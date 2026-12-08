@@ -1,13 +1,27 @@
 /** 資料室: 教材リスト・受験ガイド・設定とバックアップ・このサイトについて・図表ギャラリー */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { APP_NAME, REPO_URL } from '../config.ts';
 import { blindVerified, course, examGuide } from '../content/index.ts';
 import type { Grade, Provider } from '../content/types.ts';
 import { isValidDateStr, toDateStr } from '../engine/dates.ts';
-import { emptyProgress } from '../engine/model.ts';
+import { emptyProgress, type Progress } from '../engine/model.ts';
 import { updateSettings } from '../engine/progress.ts';
+import {
+  backupFileName,
+  isIOS,
+  isStandalone,
+  type PersistState,
+  persistState,
+  type ProgressSummary,
+  promptInstall,
+  readFileText,
+  requestPersist,
+  saveBackupFile,
+  summarizeProgress,
+  useCanInstall,
+} from '../store/persistence.ts';
 import { exportBackup, importBackup } from '../store/storage.ts';
-import { replaceProgress, update, useProgress } from '../store/store.ts';
+import { isPersisted, replaceProgress, update, useProgress } from '../store/store.ts';
 import { typeLabel } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { useToday } from '../ui/hooks.ts';
@@ -206,14 +220,137 @@ export function GuidePage() {
   );
 }
 
+function ymdJa(s: string): string {
+  const [y, m, d] = s.split('-').map(Number);
+  return `${y}年${m}月${d}日`;
+}
+
+/** 置き換える前に、どんな記録かを見せる */
+function SummaryLine({ s }: { s: ProgressSummary }) {
+  return (
+    <span>
+      {ymdJa(s.createdOn)}に始めた記録{s.lastStudiedOn ? `（最後に問題を解いた日: ${ymdJa(s.lastStudiedOn)}）` : ''}。合格した単元 {s.passedUnits}、解いた問題 {s.answered}問、模試 {s.mocks}回、覚えたカード {s.cardsLearned}枚。
+    </span>
+  );
+}
+
+/** この端末への保存のようす（自動保存・消えにくさ・ホーム画面に追加） */
+function DeviceStorage() {
+  const [state, setState] = useState<PersistState | null>(null);
+  const [asked, setAsked] = useState(false);
+  const canInstall = useCanInstall();
+  const standalone = isStandalone();
+  const ios = isIOS();
+  const saving = isPersisted();
+  useEffect(() => {
+    let alive = true;
+    void persistState().then((s) => alive && setState(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ask = async () => {
+    setState(await requestPersist());
+    setAsked(true);
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="dev">
+      <h2 className="section-title" id="dev">
+        この端末への保存
+      </h2>
+      {saving ? (
+        <p className="small">
+          進み具合は、問題に答えるたびにこの端末のブラウザへ自動で保存しています。サーバーには送っていません。データは小さい（数十KB）ので、容量の心配はありません。
+        </p>
+      ) : (
+        <p className="notice notice--warn">
+          いまこの端末には保存できていません（プライベートブラウズや、ブラウザの設定で保存が止められているときに起こります）。このままだと画面を閉じると進み具合が消えるので、下の「ファイルに保存」で書き出しておいてください。
+        </p>
+      )}
+
+      {state === 'persisted' ? (
+        <p className="notice notice--accent" id="persist-status">
+          消えにくい保存になっています。ブラウザが空き容量の整理をしても、このサイトのデータは残されます。
+        </p>
+      ) : state === 'best-effort' ? (
+        <div className="stack" id="persist-status">
+          <p className="small muted">
+            いまは「ふつうの保存」です。端末の空き容量が少なくなったときなどに、ブラウザがデータを消すことがあります。
+          </p>
+          <button type="button" className="btn" onClick={ask}>
+            データを消さないようブラウザに頼む
+          </button>
+          {asked ? (
+            <p className="small muted" role="status">
+              今回は認められませんでした。認めるかどうかはブラウザが決めます（ホーム画面に追加したり、よく使ったりしていると認められやすくなります）。ファイルへの保存もしておくと確実です。
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {standalone ? (
+        <p className="small muted">ホーム画面に追加したアプリとして開いています。</p>
+      ) : (
+        <details>
+          <summary>ホーム画面に追加すると、さらに消えにくくなります</summary>
+          <div className="stack small">
+            <p>
+              Safari などは、サイトを<strong>7日ほど開かないと、そのサイトのデータを消すことがあります</strong>。ホーム画面に追加したアプリはこの対象外です。追加するとオフラインでも開けます。
+            </p>
+            {canInstall ? (
+              <button type="button" className="btn" onClick={() => void promptInstall()}>
+                アプリとしてホーム画面に追加
+              </button>
+            ) : null}
+            <ul className="bullets">
+              <li>iPhone・iPad（Safari）: 画面下の共有ボタン →「ホーム画面に追加」</li>
+              <li>Android（Chrome）: 右上のメニュー →「ホーム画面に追加」または「アプリをインストール」</li>
+              <li>パソコン（Chrome・Edge）: アドレスバー右端のインストールのボタン</li>
+            </ul>
+            {ios ? (
+              <p className="notice">
+                iPhone・iPadでは、ホーム画面のアプリとSafariとで保存場所が別になります。いまの進み具合を引き継ぐには、先にここで「ファイルに保存」し、ホーム画面のアプリを開いてから「ファイルから復元」してください。
+              </p>
+            ) : null}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
 export function DataPage() {
   const p = useProgress();
   const today = useToday();
   const [text, setText] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'import' | 'reset' | null>(null);
+  const [asking, setAsking] = useState<'reset' | null>(null);
+  const [pending, setPending] = useState<{ next: Progress; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const backup = exportBackup(p);
+  const fileName = backupFileName(today);
+
+  const onboarded = p.settings.onboarded;
+  const markBackedUp = () => update((prev) => ({ ...prev, lastBackupOn: today }));
+
+  const saveFile = async () => {
+    setMessage(null);
+    const r = await saveBackupFile(backup, fileName);
+    if (r === 'downloaded') {
+      markBackedUp();
+      setMessage(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`);
+    } else if (r === 'shared') {
+      markBackedUp();
+      setMessage(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`);
+    } else if (r === 'cancelled') {
+      setMessage('保存をやめました。');
+    } else {
+      setMessage('ファイルに保存できませんでした。下の「文字列でコピー・貼り付けする」を使ってください。');
+    }
+  };
 
   const copy = async () => {
     try {
@@ -224,29 +361,53 @@ export function DataPage() {
       setCopied(false);
       setMessage('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。');
     }
-    update((prev) => ({ ...prev, lastBackupOn: today }));
+    markBackedUp();
   };
-  const doImport = () => {
-    const next = importBackup(text);
-    setAsking(null);
+
+  /** 読み込んだ内容を確かめて、置き換えるかどうかを聞く */
+  const offer = (raw: string, from: string) => {
+    const next = importBackup(raw);
     if (!next) {
-      setMessage('読み込めませんでした。バックアップの文字列を、最初の { から最後の } まで貼り付けてください。');
+      setPending(null);
+      setMessage(
+        from === 'text'
+          ? '読み込めませんでした。バックアップの文字列を、最初の { から最後の } まで貼り付けてください。'
+          : '読み込めませんでした。このサイトの「ファイルに保存」で書き出したファイル（michishirube-backup-….json）を選んでください。',
+      );
       return;
     }
-    replaceProgress({ ...next, lastBackupOn: today });
-    setText('');
+    setMessage(null);
+    setPending({ next, from });
+  };
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      offer(await readFileText(file), file.name);
+    } catch {
+      setMessage('ファイルを読み込めませんでした。');
+    }
+    if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const doImport = () => {
+    if (!pending) return;
+    const wasNew = !p.settings.onboarded;
+    replaceProgress({ ...pending.next, lastBackupOn: today });
+    if (pending.from === 'text') setText('');
+    setPending(null);
     setMessage('バックアップから復元しました。');
+    if (wasNew) navigate({ name: 'home' });
   };
 
   return (
     <div className="stack stack--lg">
       <div className="stack">
-        <p className="eyebrow">
-          <Link to={{ name: 'library' }}>資料室</Link>
-        </p>
-        <h1 className="page-title">設定とバックアップ</h1>
+        <p className="eyebrow">{onboarded ? <Link to={{ name: 'library' }}>資料室</Link> : <Link to={{ name: 'home' }}>はじめに戻る</Link>}</p>
+        <h1 className="page-title">{onboarded ? '設定とバックアップ' : 'バックアップから続きを始める'}</h1>
       </div>
 
+      {onboarded ? (
       <section className="card stack" aria-labelledby="set">
         <h2 className="section-title" id="set">
           学習の設定
@@ -284,58 +445,86 @@ export function DataPage() {
           />
         </div>
       </section>
+      ) : null}
+
+      <DeviceStorage />
 
       <section className="card stack" aria-labelledby="bk">
         <h2 className="section-title" id="bk">
-          バックアップ
+          バックアップ（ファイルに保存）
         </h2>
         <p className="small muted">
-          進み具合はこの端末のブラウザにだけ保存されています。ブラウザのデータを消したり、しばらく開かなかったりすると失われることがあります。下の文字列をメモアプリなどに保存しておけば、いつでも元に戻せます。
+          ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。
         </p>
-        <div className="field">
-          <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
-          <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} />
+        <div className="row">
+          <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
+            ファイルに保存
+          </button>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            ファイルから復元
+          </button>
+          <input ref={fileRef} id="restore-file" className="sr-only" type="file" accept=".json,application/json,text/plain" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickFile(e.target.files?.[0])} />
         </div>
-        <button type="button" className="btn" onClick={copy}>
-          {copied ? 'コピーしました' : 'バックアップをコピー'}
-        </button>
-        {p.lastBackupOn ? <p className="small muted">最後にバックアップした日: {p.lastBackupOn}</p> : null}
+        <p className="small muted">
+          {p.lastBackupOn ? `最後にバックアップした日: ${ymdJa(p.lastBackupOn)}` : 'まだバックアップしていません。'}
+        </p>
 
-        <div className="field">
-          <label htmlFor="backup-in">バックアップから復元する</label>
-          <textarea className="input" id="backup-in" value={text} onChange={(e) => setText(e.target.value)} placeholder="保存しておいた文字列を貼り付け" />
-        </div>
-        {asking === 'import' ? (
-          <div className="notice notice--warn stack">
-            <p>いまの進み具合を、貼り付けたバックアップの内容で置き換えます。</p>
+        {pending ? (
+          <div className="notice notice--warn stack" id="restore-confirm">
+            <p>
+              <strong>いまの進み具合を、{pending.from === 'text' ? '貼り付けたバックアップ' : `「${pending.from}」`}の内容で置き換えます。</strong>
+            </p>
+            <p>
+              読み込んだ記録: <SummaryLine s={summarizeProgress(pending.next)} />
+            </p>
+            <p>
+              いまの記録: <SummaryLine s={summarizeProgress(p)} />
+            </p>
             <div className="row">
               <button type="button" className="btn btn--primary" onClick={doImport}>
                 置き換える
               </button>
-              <button type="button" className="btn" onClick={() => setAsking(null)}>
+              <button type="button" className="btn" onClick={() => setPending(null)}>
                 やめる
               </button>
             </div>
           </div>
-        ) : (
-          <button type="button" className="btn" disabled={!text.trim()} onClick={() => setAsking('import')}>
-            復元する
-          </button>
-        )}
+        ) : null}
         {message ? (
           <p className="notice" role="status">
             {message}
           </p>
         ) : null}
+
+        <details>
+          <summary>文字列でコピー・貼り付けする（ファイルが使えないとき）</summary>
+          <div className="stack">
+            <div className="field">
+              <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
+              <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} />
+            </div>
+            <button type="button" className="btn" onClick={() => void copy()}>
+              {copied ? 'コピーしました' : 'バックアップをコピー'}
+            </button>
+            <div className="field">
+              <label htmlFor="backup-in">文字列から復元する</label>
+              <textarea className="input" id="backup-in" value={text} onChange={(e) => setText(e.target.value)} placeholder="保存しておいた文字列を貼り付け" />
+            </div>
+            <button type="button" className="btn" disabled={!text.trim()} onClick={() => offer(text, 'text')}>
+              復元する
+            </button>
+          </div>
+        </details>
       </section>
 
+      {onboarded ? (
       <section className="card stack" aria-labelledby="reset">
         <h2 className="section-title" id="reset">
           最初からやり直す
         </h2>
         {asking === 'reset' ? (
           <div className="notice notice--warn stack">
-            <p>すべての進み具合（合格した単元・模試の結果・復習の予定）を消します。元に戻せません。</p>
+            <p>すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。消す前に「ファイルに保存」しておけば、あとで戻せます。</p>
             <div className="row">
               <button
                 type="button"
@@ -359,6 +548,7 @@ export function DataPage() {
           </button>
         )}
       </section>
+      ) : null}
     </div>
   );
 }

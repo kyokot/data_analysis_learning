@@ -15,6 +15,7 @@ import {
 import { seededRng } from '../src/engine/rng.ts';
 import { buildMock, buildReview, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
 import { exportBackup, importBackup, sanitizeProgress } from '../src/store/storage.ts';
+import { backupFileName, summarizeProgress } from '../src/store/persistence.ts';
 import { fixtureCourse } from './fixture.ts';
 import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds } from '../src/engine/cards.ts';
 import { completeMaintenance } from '../src/engine/progress.ts';
@@ -280,6 +281,18 @@ describe('バックアップ', () => {
     const p = takeCheck(course, start(3), 'a1', D0, 1).progress;
     const restored = importBackup(exportBackup(p));
     expect(restored).toEqual(p);
+  });
+  it('ファイル名に日付が入り、復元前の要約が中身と合う', () => {
+    expect(backupFileName('2026-12-08')).toBe('michishirube-backup-2026-12-08.json');
+    const fresh = summarizeProgress(start(3));
+    expect(fresh).toMatchObject({ createdOn: D0, passedUnits: 0, answered: 0, mocks: 0, cardsLearned: 0 });
+    expect(fresh.lastStudiedOn).toBeUndefined();
+    const p = takeCheck(course, start(3), 'a1', addDays(D0, 2), 1).progress;
+    const s = summarizeProgress(importBackup(exportBackup(p))!);
+    expect(s.passedUnits).toBe(1);
+    expect(s.answered).toBe(Object.values(p.days).reduce((n, d) => n + d.answered, 0));
+    expect(s.answered).toBeGreaterThan(0);
+    expect(s.lastStudiedOn).toBe(addDays(D0, 2));
   });
   it('壊れたデータは受け付けない・一部が壊れていても落ちない', () => {
     expect(importBackup('こんにちは')).toBeNull();

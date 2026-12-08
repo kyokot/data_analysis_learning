@@ -8,7 +8,7 @@ import { updateSettings } from '../engine/progress.ts';
 import { update } from '../store/store.ts';
 import { hours } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
-import { navigate } from '../ui/router.tsx';
+import { Link, navigate } from '../ui/router.tsx';
 
 export function Welcome() {
   const today = useToday();
@@ -87,6 +87,9 @@ export function Welcome() {
       <button type="button" className="btn btn--primary btn--block" onClick={start}>
         最初の一歩を見る
       </button>
+      <p className="small muted" style={{ textAlign: 'center' }}>
+        ほかの端末やブラウザで使っていた人は、<Link to={{ name: 'data' }}>バックアップのファイルから続き</Link>を始められます。
+      </p>
     </div>
   );
 }
