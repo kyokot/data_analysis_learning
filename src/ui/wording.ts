@@ -55,6 +55,11 @@ export function mockFormat(bps: MockBlueprint[]): string {
   return same ? `本試験と同じ${first.questions}問・${first.minutes}分。` : '本試験と同じ問題数・制限時間。';
 }
 
+/** 暗記カードで覚えるものの言い方。資格が書いていなければ、これまでどおり「用語・公式・判断のコツ」 */
+export function cardTopics(meta: Pick<QualificationManifest, 'texts'>): string {
+  return meta.texts.cardTopics ?? '用語・公式・判断のコツ';
+}
+
 /** 「YYYY-MM-DD」を「2026年12月8日」の形にする */
 export function ymdJa(s: string): string {
   const [y, m, d] = s.split('-').map(Number);

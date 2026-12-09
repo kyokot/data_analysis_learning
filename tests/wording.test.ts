@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadBundle } from '../scripts/lib/load-content.ts';
 import type { Curriculum, MockBlueprint, QualificationManifest } from '../src/content/types.ts';
-import { goalFieldName, goalLabel, goalTitle, hasGoalChoice, lawAsOfText, mockFormat, mockName, passWording, pointsFor, ratioJa, routeGrades, ymdJa } from '../src/ui/wording.ts';
+import { cardTopics, goalFieldName, goalLabel, goalTitle, hasGoalChoice, lawAsOfText, mockFormat, mockName, passWording, pointsFor, ratioJa, routeGrades, ymdJa } from '../src/ui/wording.ts';
 import { oneGradeCourse, oneGradeMeta } from './fixture.ts';
 
 const bundle = loadBundle('toukei');
@@ -67,6 +67,15 @@ describe('模試の言い方', () => {
     expect(mockFormat([takkenMock])).toBe('本試験と同じ50問・120分。');
     expect(mockFormat([mock(4), takkenMock])).toBe('本試験と同じ問題数・制限時間。');
     expect(mockFormat([])).toBe('本試験と同じ問題数・制限時間。');
+  });
+  it('暗記カードで覚えるもの: 統計検定はこれまでどおり「用語・公式・判断のコツ」。宅建は「公式」と言わない', () => {
+    // 統計検定の設定には書いていない（書かなければ、これまでの言葉になる）
+    expect(toukei.texts.cardTopics).toBeUndefined();
+    expect(cardTopics(toukei)).toBe('用語・公式・判断のコツ');
+    expect(cardTopics(single)).toBe('用語・公式・判断のコツ');
+    const takken = loadBundle('takken').qualification as QualificationManifest;
+    expect(cardTopics(takken)).toBe('用語・数字・判断のコツ');
+    expect(cardTopics(takken)).not.toContain('公式');
   });
   it('割合は、きりのよい数だけ「割」で言う', () => {
     expect([ratioJa(80), ratioJa(70), ratioJa(76), ratioJa(65), ratioJa(100), ratioJa(0)]).toEqual(['8割', '7割', '76%', '65%', '100%', '0%']);

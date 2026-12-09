@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, diffDays } from '../src/engine/dates.ts';
 import { emptyProgress, RULES, routeUnits, unitProgress, type Course, type Progress } from '../src/engine/model.ts';
-import { computePace, computeReadiness, planToday, pendingRefreshers } from '../src/engine/planner.ts';
+import { computePace, computeReadiness, missingPrerequisites, planToday, pendingRefreshers } from '../src/engine/planner.ts';
 import {
   completeCheck,
   completeConfirm,
@@ -15,7 +15,7 @@ import {
 import { seededRng } from '../src/engine/rng.ts';
 import { buildMock, buildReview, mockAvailable, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
 import { exportBackup, importBackup, sanitizeProgress } from '../src/store/storage.ts';
-import { backupFileName, summarizeProgress } from '../src/store/persistence.ts';
+import { backupFileName, recordLine, summarizeProgress } from '../src/store/persistence.ts';
 import { fixtureCourse, oneGradeCourse } from './fixture.ts';
 import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds } from '../src/engine/cards.ts';
 import { completeMaintenance } from '../src/engine/progress.ts';
@@ -297,6 +297,17 @@ describe('バックアップ', () => {
     expect(s.answered).toBe(Object.values(p.days).reduce((n, d) => n + d.answered, 0));
     expect(s.answered).toBeGreaterThan(0);
     expect(s.lastStudiedOn).toBe(addDays(D0, 2));
+  });
+  it('資格を選ぶ画面の記録のひとこと: 解いた問題の数と、最後の学習日（まだなら始めた日）を書く。合格した単元の数は書かない', () => {
+    // 補習の単元（m1）にも合格した記録: 要約の「合格した単元」は補習も数えるので、学習ルートの単元だけを数える最初の画面とは数が合わない
+    const p = passAll(course, start(3), ['m1', 'a1'], addDays(D0, 2));
+    const s = summarizeProgress(p);
+    expect(s.passedUnits).toBe(2);
+    expect(computeReadiness(course, p).done).toBe(1);
+    expect(recordLine(s)).toBe(`この端末に記録があります（解いた問題 ${s.answered}問・最後の学習日 2026/11/28）。`);
+    expect(recordLine(s)).not.toContain('単元');
+    expect(recordLine({ answered: 120, lastStudiedOn: '2026-12-01', createdOn: '2026-11-01' })).toBe('この端末に記録があります（解いた問題 120問・最後の学習日 2026/12/01）。');
+    expect(recordLine(summarizeProgress(start(3)))).toBe('この端末に記録があります（解いた問題 0問・始めた日 2026/11/26）。');
   });
   it('壊れたデータは受け付けない・一部が壊れていても落ちない', () => {
     expect(importBackup('こんにちは')).toBeNull();
@@ -586,6 +597,25 @@ describe('教材がまだ無い単元（作成中の資格）', () => {
     // 模試を組めないときは、やることが無いので休み
     course.curriculum.mocks[0]!.domains = { kenri: 99 };
     expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest' }]);
+  });
+  it('前提の単元は、まだ合格していないものだけを案内する。教材の無い単元は、終えようがないので案内しない', () => {
+    const full = fixtureCourse();
+    // a2・b1 は a1 を、b2 は b1 を前提にしている
+    expect(missingPrerequisites(full, start(), full.units.get('a1')!)).toEqual([]);
+    expect(missingPrerequisites(full, start(), full.units.get('a2')!).map((u) => u.id)).toEqual(['a1']);
+    expect(missingPrerequisites(full, start(), full.units.get('b2')!).map((u) => u.id)).toEqual(['b1']);
+    expect(missingPrerequisites(full, passAll(full, start(), ['a1'], D0), full.units.get('a2')!)).toEqual([]);
+
+    // a1 の教材がまだ無いコース: a1 を先に終えるようには案内しない（教材のある b1 は、これまでどおり案内する）
+    const course = fixtureCourse({ missing: ['a1'] });
+    expect(course.content.has('a1')).toBe(false);
+    expect(missingPrerequisites(course, start(), course.units.get('a2')!)).toEqual([]);
+    expect(missingPrerequisites(course, start(), course.units.get('b1')!)).toEqual([]);
+    expect(missingPrerequisites(course, start(), course.units.get('b2')!).map((u) => u.id)).toEqual(['b1']);
+    // 級が 1 つだけの資格でも同じ
+    const one = oneGradeCourse({ missing: ['g1'] });
+    expect(missingPrerequisites(one, { ...start(), settings: { ...start().settings, goal: 1 } }, one.units.get('g2')!)).toEqual([]);
+    expect(missingPrerequisites(oneGradeCourse(), { ...start(), settings: { ...start().settings, goal: 1 } }, one.units.get('g2')!).map((u) => u.id)).toEqual(['g1']);
   });
   it('下の級に教材の無い単元が残っているうちは、その級の腕試しの模試を勧めず、教材のある単元を先へ進む', () => {
     const course = fixtureCourse({ missing: ['a2'] });

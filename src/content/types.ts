@@ -453,6 +453,8 @@ export interface QualificationTexts {
   externalLabel: string;
   /** フッターに出す、商標と非公式であることの一文 */
   trademark: string;
+  /** 暗記カードで覚えるもの（「…を1枚ずつめくって覚えます」に続ける）。書かなければ「用語・公式・判断のコツ」 */
+  cardTopics?: string;
   /** 補習をすすめるときの前置き（例: 計算に不安があれば）。補習のある資格だけが書く */
   refresherLead?: string;
   /** 学習ルートの補習の欄に添える説明。補習のある資格だけが書く */

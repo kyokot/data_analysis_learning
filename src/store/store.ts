@@ -15,8 +15,14 @@ let active: QualificationMeta | null = null;
 /** 開いている資格の進み具合。資格を開く前は空のままで、保存もしない */
 let state: Progress = emptyProgress(toDateStr(new Date()));
 let persisted = true;
-/** 復元したのに保存できなかった、開いていない資格の記録（保存領域が使えないとき）。このタブでその資格を開くときに使う */
-const unsavedRestored: BackupRecords = {};
+/**
+ * この端末に保存できなかった、開いていない資格の記録（保存領域が使えないとき）。このタブのメモリにだけある。
+ *  - バックアップから復元したのに、保存できなかった記録
+ *  - 保存できないまま学習を進め、ほかの資格へ切り替えたときの、切り替える前の資格の記録
+ * このタブでその資格を開くときに使う（保存できていない、という扱いのまま）。
+ * 別のタブがその資格の記録を保存したら、ここの記録は捨てる（古い記録で、新しい記録を上書きしないため）。
+ */
+const unsavedRecords: BackupRecords = {};
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -36,8 +42,10 @@ export function activeQualification(): QualificationMeta | null {
  * 教材の切り替え（content/index.ts の setActivePack）と同じ、待ちのない処理の中で呼ぶこと（session.ts）。
  */
 export function openRecord(meta: QualificationMeta): void {
-  const kept = unsavedRestored[meta.id];
-  delete unsavedRestored[meta.id];
+  // 保存できていない記録を開いたまま、ほかの資格へ切り替える: 保存領域から読み直すと失われるので、メモリに取っておく
+  if (active && !persisted) unsavedRecords[active.id] = state;
+  const kept = unsavedRecords[meta.id];
+  delete unsavedRecords[meta.id];
   active = meta;
   state = kept ?? loadProgress(meta);
   persisted = !kept;
@@ -76,7 +84,13 @@ export function subscribeProgress(listener: () => void): () => void {
 // 別のタブで、同じ資格の進み具合が変わったら追従する（ほかの資格の記録が変わっても、このタブの画面は変えない）
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (!active || e.key !== active.storageKey || !e.newValue) return;
+    if (!e.key || !e.newValue) return;
+    if (!active || e.key !== active.storageKey) {
+      // 開いていない資格の記録を、別のタブが保存した: メモリに取っておいた記録より新しいので、取っておいた記録は捨てる
+      const other = QUALIFICATIONS.find((q) => q.storageKey === e.key);
+      if (other && unsavedRecords[other.id] && readable(e.newValue, other)) delete unsavedRecords[other.id];
+      return;
+    }
     try {
       const p = sanitizeProgress(JSON.parse(e.newValue), active);
       if (p) {
@@ -87,6 +101,15 @@ if (typeof window !== 'undefined') {
       // 無視
     }
   });
+}
+
+/** 保存領域に書かれた文字列が、その資格の記録として読めるか */
+function readable(text: string, meta: QualificationMeta): boolean {
+  try {
+    return sanitizeProgress(JSON.parse(text), meta) !== null;
+  } catch {
+    return false;
+  }
 }
 
 export function useProgress(): Progress {
@@ -103,7 +126,7 @@ export function useActiveQualification(): QualificationMeta | null {
 export function recordOf(id: QualificationId): Progress | null {
   if (active?.id === id) return state;
   const meta = qualificationMeta(id);
-  return meta ? (unsavedRestored[id] ?? readRecord(meta)) : null;
+  return meta ? (unsavedRecords[id] ?? readRecord(meta)) : null;
 }
 
 /**
@@ -120,15 +143,28 @@ export function startedRecords(): BackupRecords {
   return records;
 }
 
-/** バックアップに入れた記録すべてに、バックアップした日を付ける */
-export function markBackedUp(today: DateStr): void {
+/**
+ * バックアップに入れた記録に、バックアップした日を付ける。
+ * ids には、そのバックアップに実際に入れた記録の資格を渡す（バックアップを作ったときの startedRecords の資格）。
+ * ほかの資格の記録には付けない（バックアップを作ったあとに別のタブで始めた資格の記録は、そのバックアップに入っていない）。
+ */
+export function markBackedUp(today: DateStr, ids: readonly QualificationId[]): void {
+  const stamp = (p: Progress): Progress => (p.settings.onboarded && p.lastBackupOn !== today ? { ...p, lastBackupOn: today } : p);
   for (const q of QUALIFICATIONS) {
+    if (!ids.includes(q.id)) continue;
     if (active?.id === q.id) {
-      update((prev) => (prev.settings.onboarded && prev.lastBackupOn !== today ? { ...prev, lastBackupOn: today } : prev));
+      update(stamp);
+      continue;
+    }
+    // 保存できずにメモリに取ってある記録は、バックアップに入れたのもその記録なので、そちらに日付を付ける
+    const kept = unsavedRecords[q.id];
+    if (kept) {
+      unsavedRecords[q.id] = stamp(kept);
       continue;
     }
     const p = readRecord(q);
-    if (p?.settings.onboarded && p.lastBackupOn !== today) saveProgress(q, { ...p, lastBackupOn: today });
+    const next = p ? stamp(p) : null;
+    if (next && next !== p) saveProgress(q, next);
   }
 }
 
@@ -147,9 +183,9 @@ export function restoreRecords(records: BackupRecords, today: DateStr): Qualific
       replaceProgress(next);
       if (!persisted) unsaved.push(q.id);
     } else if (saveProgress(q, next)) {
-      delete unsavedRestored[q.id];
+      delete unsavedRecords[q.id];
     } else {
-      unsavedRestored[q.id] = next;
+      unsavedRecords[q.id] = next;
       unsaved.push(q.id);
     }
   }

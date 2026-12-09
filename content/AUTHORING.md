@@ -257,6 +257,6 @@
 | `resources.json` | 外部教材の提供元とリンク（単元への対応・役割・読みどころ） |
 | `verification.json` | 解き直しを終えた単元と日付 |
 
-- `status` は `ready`（公開）・`draft`（一覧に「作成中」と出す）・`hidden`（公開前。URL に `?preview=1` を付けて開いた端末でだけ選べる）。
+- `status` は `ready`（公開）・`draft`（一覧に「作成中」と出す）・`hidden`（公開前。`https://kyokot.github.io/data_analysis_learning/?preview=1` のように、`?preview=1` を付けて開いた端末でだけ選べる。`?preview=1` は URL の `#` より前に書く。同じ場所に `?preview=0` を付けて開くと、元に戻る）。
   `draft` と `hidden` の資格は、教材の無い単元があっても機械検証を通る（教材のある単元は、公開中の資格と同じ基準で検証する）。画面では、教材の無い単元は「準備中」と表示される。
 - 資格を新しく加える手順は [docs/TAKKEN.md](../docs/TAKKEN.md) の「6. 資格を選べる土台」にあります。

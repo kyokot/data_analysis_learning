@@ -28,6 +28,8 @@ export function ProgressPage() {
   const today = useToday();
   const r = useMemo(() => computeReadiness(course, p), [p]);
   const bp = blueprintFor(course, r.goal);
+  /** 合格基準の言い方（合格点が年ごとに決まる試験では、その補足も付く） */
+  const pass = bp ? passWording(bp) : undefined;
   const texts = qualification.texts;
   /** 初見の問題で取りたい正答率（模試の安全圏と同じ） */
   const safeLine = bp?.safeLine ?? 80;
@@ -73,7 +75,8 @@ export function ProgressPage() {
             </p>
           </Check>
           <Check ok={r.lastMockPercent !== undefined && !!bp && r.lastMockPercent >= bp.safeLine}>
-            <p>{bp ? passWording(bp).target : `模試で${safeLine}%以上を取る`}</p>
+            <p>{pass ? pass.target : `模試で${safeLine}%以上を取る`}</p>
+            {pass?.note ? <p className="small muted">{pass.note}</p> : null}
             <p className="small muted num">
               {r.lastMockPercent !== undefined ? `直近 ${r.lastMockPercent}%${r.lastMockUnseenPercent !== undefined ? `（初見の問題では ${r.lastMockUnseenPercent}%）` : ''}` : 'まだ受けていません'}
             </p>

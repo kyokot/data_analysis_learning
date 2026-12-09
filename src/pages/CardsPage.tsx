@@ -11,7 +11,7 @@ import { useToday } from '../ui/hooks.ts';
 import { Rich } from '../ui/RichText.tsx';
 import { Link, navigate } from '../ui/router.tsx';
 import { speak, speechAvailable, stopSpeaking } from '../ui/speech.ts';
-import { goalLabel, hasGoalChoice } from '../ui/wording.ts';
+import { cardTopics, goalLabel, hasGoalChoice } from '../ui/wording.ts';
 
 /* ---------- 設定（この端末だけに保存する好み） ---------- */
 
@@ -82,7 +82,8 @@ export function CardsHub({ unitId }: { unitId?: string }) {
     if (unitId) document.getElementById(`deck-${unitId}`)?.scrollIntoView({ block: 'center' });
   }, [unitId]);
 
-  const lead = <p className="muted small">読む時間がないときに。用語・公式・判断のコツを1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。</p>;
+  // 覚えるものの言い方は、資格ごとに変えられる（法律の試験に「公式」は合わない）
+  const lead = <p className="muted small">{`読む時間がないときに。${cardTopics(qualification)}を1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。`}</p>;
 
   // カードが 1 枚もまだ無い資格（教材を作っている途中）では、めくる入口を出さない
   if (course.decks.size === 0) {

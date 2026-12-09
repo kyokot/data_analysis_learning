@@ -116,10 +116,10 @@ export function UnitPage({ id }: { id: string }) {
               <Link to={{ name: 'scope' }}>対応表</Link>
             </p>
           ) : null}
-          {lawAsOf ? <p className="small muted">{lawAsOf}</p> : null}
+          {lawAsOf && content ? <p className="small muted">{lawAsOf}</p> : null}
         </div>
         {!content ? <p className="notice">この単元は準備中です。教材と確認テストができしだい、ここで学べるようになります。</p> : null}
-        {missing.length > 0 ? (
+        {content && missing.length > 0 ? (
           <p className="notice notice--warn">
             この単元は「{missing.map((u) => u.title).join('」「')}」の内容を使います。先に
             <Link to={{ name: 'unit', id: missing[0]!.id }}>{missing[0]!.title}</Link>

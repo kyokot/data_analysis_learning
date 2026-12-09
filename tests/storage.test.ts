@@ -408,7 +408,7 @@ describe('起動', () => {
     app.store.update((p) => updateSettings(p, { onboarded: true }));
     app.store.replaceProgress(toukeiRecord());
     app.store.resetActiveRecord(TODAY);
-    app.store.markBackedUp(TODAY);
+    app.store.markBackedUp(TODAY, ['toukei', 'takken']);
     expect(app.store.getProgress().settings.onboarded).toBe(false);
     expect(env.items.size).toBe(0);
   });
@@ -474,6 +474,32 @@ describe('資格の切り替え', () => {
     expect(env.items.get(POINTER_KEY)).toBe('toukei');
     expect(env.items.get(STORAGE_KEY)).toBe(JSON.stringify(a));
     expect(stored(next.tn.storageKey)).toEqual(b);
+  });
+  it('この端末で選べない資格（公開前の資格・知らない資格）には切り替えない', async () => {
+    const a = toukeiRecord();
+    env.items.set(STORAGE_KEY, JSON.stringify(a));
+    env.items.set(takken.storageKey, JSON.stringify(oneGradeRecord()));
+    const app = await freshApp({ takken: 'hidden' });
+    await app.session.boot();
+    env.window.location.hash = '#unit-a1';
+    const seen: string[] = [];
+    const stop = [app.session.subscribeSession(() => seen.push('session')), app.store.subscribeProgress(() => seen.push('progress'))];
+    await app.session.switchQualification('takken');
+    await app.session.switchQualification('nope' as QualificationId);
+    expect(seen).toEqual([]);
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(app.content.qualification).toBe(app.tk);
+    expect(app.store.getProgress()).toEqual(a);
+    expect(env.window.location.hash).toBe('#unit-a1');
+    expect(env.items.has(POINTER_KEY)).toBe(false);
+
+    // 公開前の資格も選べるようにした端末では、切り替えられる
+    app.storage.applyPreviewParam('?preview=1');
+    await app.session.switchQualification('takken');
+    stop.forEach((f) => f());
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'takken' });
+    expect(app.store.getProgress()).toEqual(oneGradeRecord());
+    expect(env.items.get(POINTER_KEY)).toBe('takken');
   });
   it('教材を読み込めなければ切り替えず、記録にも「最後に開いた資格」にも手を加えない', async () => {
     env.items.set(STORAGE_KEY, JSON.stringify(toukeiRecord()));
@@ -545,7 +571,7 @@ describe('バックアップ・復元・やり直し', () => {
     const text = app.storage.exportBackup(app.store.startedRecords(), app.store.activeQualification()!.id);
     expect(app.storage.importBackup(text)).toEqual({ records: { toukei: a, takken: b }, exportedFrom: 'toukei' });
 
-    app.store.markBackedUp(TODAY);
+    app.store.markBackedUp(TODAY, ['toukei', 'takken']);
     expect(app.store.getProgress()).toEqual({ ...a, lastBackupOn: TODAY });
     expect(stored(STORAGE_KEY)).toEqual({ ...a, lastBackupOn: TODAY });
     expect(stored(app.tn.storageKey)).toEqual({ ...b, lastBackupOn: TODAY });
@@ -555,9 +581,58 @@ describe('バックアップ・復元・やり直し', () => {
     const { app, b } = await twoRecords();
     app.store.resetActiveRecord(TODAY);
     expect(app.store.startedRecords()).toEqual({ takken: b });
-    app.store.markBackedUp(TODAY);
+    // 学習を始めていない記録は、渡されても日付を付けない
+    app.store.markBackedUp(TODAY, ['toukei', 'takken']);
     expect(stored(STORAGE_KEY).lastBackupOn).toBeUndefined();
     expect(stored(app.tn.storageKey).lastBackupOn).toBe(TODAY);
+  });
+  it('バックアップした日は、そのバックアップに入れた資格の記録にだけ付ける（入れていない記録の日付は変えない）', async () => {
+    const YESTERDAY = addDays(TODAY, -1);
+    // 開いていない資格の記録は、バックアップに入れていない: 前の日付のまま
+    env.items.set(STORAGE_KEY, JSON.stringify(toukeiRecord()));
+    env.items.set(takken.storageKey, JSON.stringify({ ...oneGradeRecord(), lastBackupOn: YESTERDAY }));
+    let app = await freshApp();
+    await app.session.boot();
+    const otherBefore = env.items.get(app.tn.storageKey);
+    app.store.markBackedUp(TODAY, ['toukei']);
+    expect(app.store.getProgress().lastBackupOn).toBe(TODAY);
+    expect(stored(STORAGE_KEY).lastBackupOn).toBe(TODAY);
+    expect(env.items.get(app.tn.storageKey)).toBe(otherBefore);
+    expect(stored(app.tn.storageKey).lastBackupOn).toBe(YESTERDAY);
+
+    // 開いている資格の記録を、バックアップに入れていない: 画面の記録も保存内容も変えない
+    env.items.set(STORAGE_KEY, JSON.stringify({ ...toukeiRecord(), lastBackupOn: YESTERDAY }));
+    env.items.set(takken.storageKey, JSON.stringify(oneGradeRecord()));
+    app = await freshApp();
+    await app.session.boot();
+    const shown = app.store.getProgress();
+    const activeBefore = env.items.get(STORAGE_KEY);
+    app.store.markBackedUp(TODAY, ['takken']);
+    expect(app.store.getProgress()).toBe(shown);
+    expect(env.items.get(STORAGE_KEY)).toBe(activeBefore);
+    expect(stored(app.tn.storageKey).lastBackupOn).toBe(TODAY);
+
+    // 資格を 1 つも渡さなければ、何も変えない
+    const all = new Map(env.items);
+    app.store.markBackedUp(addDays(TODAY, 1), []);
+    expect(new Map(env.items)).toEqual(all);
+  });
+  it('バックアップを作ったあとに別のタブで始めた資格の記録には、バックアップした日を付けない', async () => {
+    // このタブ（統計検定）がバックアップを作る時点では、もう 1 つの資格の記録はまだ無い
+    env.items.set(STORAGE_KEY, JSON.stringify(toukeiRecord()));
+    const app = await freshApp();
+    await app.session.boot();
+    const made = app.store.startedRecords();
+    expect(Object.keys(made)).toEqual(['toukei']);
+    // 別のタブが、もう 1 つの資格を始める（この記録は、いま作ったバックアップに入っていない）
+    const b = oneGradeRecord();
+    env.items.set(app.tn.storageKey, JSON.stringify(b));
+    storageEvent(app.tn.storageKey, b);
+    app.store.markBackedUp(TODAY, Object.keys(made) as QualificationId[]);
+    expect(stored(STORAGE_KEY).lastBackupOn).toBe(TODAY);
+    expect(env.items.get(app.tn.storageKey)).toBe(JSON.stringify(b));
+    // 次にバックアップを作るときは、その記録も入る
+    expect(app.store.startedRecords()).toEqual({ toukei: { ...toukeiRecord(), lastBackupOn: TODAY }, takken: b });
   });
   it('復元は、バックアップにあった資格の記録だけを置き換える（開いている資格・開いていない資格のどちらも）', async () => {
     const { app, a, b } = await twoRecords();
@@ -686,6 +761,128 @@ describe('資格を選ぶ前・最初の設定の前に復元する', () => {
     expect(env.items.has(STORAGE_KEY)).toBe(false);
     expect(env.window.location.hash).toBe('#home');
   });
+  it('公開前の資格の記録だけのバックアップ: その資格を選べない端末では、記録は保存するが、切り替えない', async () => {
+    const b = oneGradeRecord();
+    const text = exportBackup({ takken: b }, 'takken');
+
+    // 統計検定を開いている（最初の設定はまだ）: 開いている資格も、開いているページも、「最後に開いた資格」も変えない
+    const app = await freshApp({ takken: 'hidden' });
+    await app.session.boot();
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    env.window.location.hash = '#data';
+    const file = app.storage.importBackup(text)!;
+    expect(file).toEqual({ records: { takken: b }, exportedFrom: 'takken' });
+    expect(app.session.qualificationAfterRestore(file)).toBeNull();
+    // 利用者の記録は捨てない（その資格の場所に保存する）
+    expect(app.store.restoreRecords(file.records, TODAY)).toEqual([]);
+    const seen: string[] = [];
+    const stop = app.session.subscribeSession(() => seen.push(app.session.getSession().status));
+    await app.session.continueFromBackup(file);
+    stop();
+    expect(seen).toEqual([]);
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(app.content.qualification).toBe(app.tk);
+    expect(app.store.activeQualification()).toBe(app.tk);
+    expect(app.store.getProgress().settings.onboarded).toBe(false);
+    expect(env.window.location.hash).toBe('#data');
+    expect(env.items.has(POINTER_KEY)).toBe(false);
+    expect([...env.items.keys()]).toEqual([app.tn.storageKey]);
+    expect(stored(app.tn.storageKey)).toEqual({ ...b, lastBackupOn: TODAY });
+    // 再読み込みしても、統計検定で始まる（開けない資格を「最後に開いた資格」にしていない）
+    const next = await freshApp({ takken: 'hidden' });
+    await next.session.boot();
+    expect(next.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(stored(next.tn.storageKey)).toEqual({ ...b, lastBackupOn: TODAY });
+
+    // 何も開いていない（資格を選ぶ前）: 何も開かないまま
+    env.items.clear();
+    const none = await freshApp({ takken: 'hidden' });
+    env.window.location.hash = '#data';
+    expect(none.session.getSession()).toEqual({ status: 'none' });
+    none.store.restoreRecords(file.records, TODAY);
+    await none.session.continueFromBackup(file);
+    expect(none.session.getSession()).toEqual({ status: 'none' });
+    expect(none.store.activeQualification()).toBeNull();
+    expect(env.window.location.hash).toBe('#data');
+    expect([...env.items.keys()]).toEqual([none.tn.storageKey]);
+
+    // 統計検定を学習中（最初の設定を終えている）: 記録にも画面にも触れない
+    env.items.clear();
+    env.items.set(STORAGE_KEY, JSON.stringify(toukeiRecord()));
+    const learning = await freshApp({ takken: 'hidden' });
+    await learning.session.boot();
+    env.window.location.hash = '#data';
+    learning.store.restoreRecords(file.records, TODAY);
+    await learning.session.continueFromBackup(file);
+    expect(learning.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(learning.store.getProgress()).toEqual(toukeiRecord());
+    expect(env.items.get(STORAGE_KEY)).toBe(JSON.stringify(toukeiRecord()));
+    expect(env.window.location.hash).toBe('#data');
+    expect(env.items.has(POINTER_KEY)).toBe(false);
+  });
+  it('公開前の資格の記録だけのバックアップ: その資格を選べるようにした端末では、その資格を開く', async () => {
+    const b = oneGradeRecord();
+    env.items.set(PREVIEW_KEY, '1');
+    const app = await freshApp({ takken: 'hidden' });
+    await app.session.boot();
+    // 選べる資格が 2 つあるので、選ぶ画面から始まる
+    expect(app.session.getSession()).toEqual({ status: 'none' });
+    env.window.location.hash = '#data';
+    const file = app.storage.importBackup(exportBackup({ takken: b }, 'takken'))!;
+    expect(app.session.qualificationAfterRestore(file)).toBe('takken');
+    app.store.restoreRecords(file.records, TODAY);
+    await app.session.continueFromBackup(file);
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'takken' });
+    expect(app.content.qualification).toBe(app.tn);
+    expect(app.store.getProgress()).toEqual({ ...b, lastBackupOn: TODAY });
+    expect(env.items.get(POINTER_KEY)).toBe('takken');
+    expect(env.window.location.hash).toBe('#home');
+  });
+  it('2 つの資格の記録があるバックアップ: 公開前の資格を選べない端末では、どちらも保存して、選べる資格を開く', async () => {
+    const a = toukeiRecord();
+    const b = oneGradeRecord();
+    // 公開前の資格を開いているときに書き出したファイル
+    const text = exportBackup({ toukei: a, takken: b }, 'takken');
+
+    // 統計検定を開いている（最初の設定はまだ）: 統計検定のまま、最初の画面へ移る
+    const app = await freshApp({ takken: 'hidden' });
+    await app.session.boot();
+    env.window.location.hash = '#data';
+    const file = app.storage.importBackup(text)!;
+    expect(file.exportedFrom).toBe('takken');
+    expect(app.session.qualificationAfterRestore(file)).toBe('toukei');
+    app.store.restoreRecords(file.records, TODAY);
+    await app.session.continueFromBackup(file);
+    expect(app.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(app.store.getProgress()).toEqual({ ...a, lastBackupOn: TODAY });
+    expect(env.window.location.hash).toBe('#home');
+    expect(env.items.has(POINTER_KEY)).toBe(false);
+    expect(stored(STORAGE_KEY)).toEqual({ ...a, lastBackupOn: TODAY });
+    expect(stored(app.tn.storageKey)).toEqual({ ...b, lastBackupOn: TODAY });
+
+    // 何も開いていない（資格を選ぶ前）: 統計検定を開く
+    env.items.clear();
+    const none = await freshApp({ takken: 'hidden' });
+    env.window.location.hash = '#data';
+    expect(none.session.getSession()).toEqual({ status: 'none' });
+    none.store.restoreRecords(file.records, TODAY);
+    await none.session.continueFromBackup(file);
+    expect(none.session.getSession()).toEqual({ status: 'ready', id: 'toukei' });
+    expect(none.store.getProgress()).toEqual({ ...a, lastBackupOn: TODAY });
+    expect(env.items.get(POINTER_KEY)).toBe('toukei');
+    expect(env.window.location.hash).toBe('#home');
+    expect(stored(none.tn.storageKey)).toEqual({ ...b, lastBackupOn: TODAY });
+
+    // 公開前の資格も選べる端末では、書き出したときに開いていた資格を開く
+    env.items.clear();
+    env.items.set(PREVIEW_KEY, '1');
+    const preview = await freshApp({ takken: 'hidden' });
+    expect(preview.session.qualificationAfterRestore(file)).toBe('takken');
+    preview.store.restoreRecords(file.records, TODAY);
+    await preview.session.continueFromBackup(file);
+    expect(preview.session.getSession()).toEqual({ status: 'ready', id: 'takken' });
+    expect(env.items.get(POINTER_KEY)).toBe('takken');
+  });
   it('保存領域が使えない端末でも、復元した記録は、このタブを閉じるまで使える', async () => {
     const a = toukeiRecord();
     const b = oneGradeRecord();
@@ -702,5 +899,153 @@ describe('資格を選ぶ前・最初の設定の前に復元する', () => {
     expect(app.store.getProgress()).toEqual({ ...b, lastBackupOn: TODAY });
     expect(app.store.isPersisted()).toBe(false);
     expect(env.items.size).toBe(0);
+
+    // ほかの資格へ切り替えて戻っても、復元した記録はどちらも使える（保存できていない、という扱いのまま）
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress()).toEqual({ ...a, lastBackupOn: TODAY });
+    expect(app.store.isPersisted()).toBe(false);
+    expect(app.store.recordOf('takken')).toEqual({ ...b, lastBackupOn: TODAY });
+    // 学習を進めてから切り替えても、進めた分が残る
+    app.store.update((p) => passCheck(app.content.course, p, 'a2', TODAY));
+    const a2 = app.store.getProgress();
+    expect(a2.units.a2?.status).toBe('passed');
+    await app.session.switchQualification('takken');
+    expect(app.store.getProgress()).toEqual({ ...b, lastBackupOn: TODAY });
+    expect(app.store.isPersisted()).toBe(false);
+    expect(app.store.startedRecords()).toEqual({ toukei: a2, takken: { ...b, lastBackupOn: TODAY } });
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress()).toEqual(a2);
+    expect(app.store.isPersisted()).toBe(false);
+    expect(env.items.size).toBe(0);
+  });
+});
+
+describe('保存できないまま、資格を切り替える', () => {
+  it('保存に失敗した変更は、ほかの資格へ切り替えて戻っても残る（保存できていない、という扱いのまま）', async () => {
+    const a = toukeiRecord();
+    env.items.set(STORAGE_KEY, JSON.stringify(a));
+    const app = await freshApp();
+    await app.session.boot();
+    expect(app.store.isPersisted()).toBe(true);
+
+    env.flags.failing = true;
+    app.store.update((p) => updateSettings(p, { minutesPerDay: 90 }));
+    const changed = app.store.getProgress();
+    expect(changed.settings.minutesPerDay).toBe(90);
+    expect(app.store.isPersisted()).toBe(false);
+    expect(env.items.get(STORAGE_KEY)).toBe(JSON.stringify(a));
+
+    await app.session.switchQualification('takken');
+    expect(app.store.activeQualification()).toBe(app.tn);
+    // 開いた資格は、保存してある記録（ここでは、まだ無い）から始まる。まだ保存に失敗していないので、警告は出さない
+    expect(app.store.getProgress().settings.onboarded).toBe(false);
+    expect(app.store.isPersisted()).toBe(true);
+    // 開いていない間も、バックアップには、保存できなかった変更が入る
+    expect(app.store.recordOf('toukei')).toEqual(changed);
+    expect(app.store.startedRecords()).toEqual({ toukei: changed });
+
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress()).toEqual(changed);
+    expect(app.store.getProgress().settings.minutesPerDay).toBe(90);
+    expect(app.store.isPersisted()).toBe(false);
+    // 保存できるようになれば、次の変更から保存する
+    env.flags.failing = false;
+    app.store.update((p) => updateSettings(p, { examDate: addDays(TODAY, 30) }));
+    expect(app.store.isPersisted()).toBe(true);
+    expect(stored(STORAGE_KEY)).toEqual({ ...changed, settings: { ...changed.settings, examDate: addDays(TODAY, 30) } });
+  });
+  it('保存領域を読むことも書くこともできない端末: 2 つの資格を始めて行き来しても、このタブを閉じるまでは、どちらの記録も残る', async () => {
+    const app = await freshApp();
+    const getItem = localStorage.getItem;
+    localStorage.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    env.flags.failing = true;
+    try {
+      await app.session.boot();
+      expect(app.session.getSession()).toEqual({ status: 'none' });
+      await app.session.switchQualification('toukei');
+      app.store.update((p) => passCheck(app.content.course, updateSettings(p, { onboarded: true, goal: 4 }), 'a1', TODAY));
+      const a = app.store.getProgress();
+      expect(app.store.isPersisted()).toBe(false);
+
+      await app.session.switchQualification('takken');
+      expect(app.store.getProgress().settings.onboarded).toBe(false);
+      app.store.update((p) => passCheck(app.content.course, updateSettings(p, { onboarded: true }), 'g1', TODAY));
+      const b = app.store.getProgress();
+      expect(app.store.isPersisted()).toBe(false);
+
+      for (let i = 0; i < 2; i++) {
+        await app.session.switchQualification('toukei');
+        expect(app.store.getProgress()).toEqual(a);
+        expect(app.store.getProgress().settings.onboarded).toBe(true);
+        expect(app.store.isPersisted()).toBe(false);
+        expect(app.store.startedRecords()).toEqual({ toukei: a, takken: b });
+        await app.session.switchQualification('takken');
+        expect(app.store.getProgress()).toEqual(b);
+        expect(app.store.getProgress().settings.onboarded).toBe(true);
+        expect(app.store.isPersisted()).toBe(false);
+        expect(app.store.startedRecords()).toEqual({ toukei: a, takken: b });
+      }
+      expect(env.items.size).toBe(0);
+    } finally {
+      localStorage.getItem = getItem;
+    }
+  });
+  it('取っておいた記録より、別のタブがあとから保存した記録を優先する（古い記録で上書きしない）', async () => {
+    const a = toukeiRecord();
+    env.items.set(STORAGE_KEY, JSON.stringify(a));
+    const app = await freshApp();
+    await app.session.boot();
+    env.flags.failing = true;
+    app.store.update((p) => updateSettings(p, { minutesPerDay: 90 }));
+    const stale = app.store.getProgress();
+    expect(app.store.isPersisted()).toBe(false);
+    await app.session.switchQualification('takken');
+    expect(app.store.recordOf('toukei')).toEqual(stale);
+
+    // 読めない内容が書かれたときは、取っておいた記録を捨てない
+    env.window.dispatchEvent({ type: 'storage', key: STORAGE_KEY, newValue: '{こわれた' } as never);
+    env.window.dispatchEvent({ type: 'storage', key: STORAGE_KEY, newValue: null } as never);
+    expect(app.store.recordOf('toukei')).toEqual(stale);
+
+    // 別のタブ（保存できる）が、統計検定の学習を進めて保存する
+    const newer = passCheck(fixtureCourse(), a, 'a2', TODAY);
+    env.items.set(STORAGE_KEY, JSON.stringify(newer));
+    let notified = 0;
+    const stop = app.store.subscribeProgress(() => notified++);
+    storageEvent(STORAGE_KEY, newer);
+    stop();
+    // 開いている資格の画面は変えない
+    expect(notified).toBe(0);
+    expect(app.store.activeQualification()).toBe(app.tn);
+    expect(app.store.recordOf('toukei')).toEqual(newer);
+
+    // 戻ると、保存された新しい記録が出る。次の変更は、その記録に重ねて保存する
+    env.flags.failing = false;
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress()).toEqual(newer);
+    expect(app.store.getProgress().settings.minutesPerDay).toBe(a.settings.minutesPerDay);
+    expect(app.store.isPersisted()).toBe(true);
+    app.store.update((p) => updateSettings(p, { examDate: addDays(TODAY, 30) }));
+    expect(stored(STORAGE_KEY)).toEqual({ ...newer, settings: { ...newer.settings, examDate: addDays(TODAY, 30) } });
+    expect(stored(STORAGE_KEY).units.a2?.status).toBe('passed');
+    expect(stored(STORAGE_KEY).settings.minutesPerDay).toBe(a.settings.minutesPerDay);
+  });
+  it('保存できずに取ってある記録をバックアップに入れたら、その記録にバックアップした日を付ける', async () => {
+    const a = toukeiRecord();
+    env.items.set(STORAGE_KEY, JSON.stringify(a));
+    const app = await freshApp();
+    await app.session.boot();
+    env.flags.failing = true;
+    app.store.update((p) => updateSettings(p, { minutesPerDay: 90 }));
+    const changed = app.store.getProgress();
+    await app.session.switchQualification('takken');
+    app.store.markBackedUp(TODAY, ['toukei']);
+    expect(app.store.recordOf('toukei')).toEqual({ ...changed, lastBackupOn: TODAY });
+    expect(env.items.get(STORAGE_KEY)).toBe(JSON.stringify(a));
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress()).toEqual({ ...changed, lastBackupOn: TODAY });
+    expect(app.store.isPersisted()).toBe(false);
   });
 });

@@ -11,7 +11,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadPack, setActivePack } from '../content/index.ts';
 import type { QualificationId } from '../content/types.ts';
-import { selectableQualifications, type QualificationPack } from '../qualifications.ts';
+import { isSelectable, qualificationMeta, selectableQualifications, type QualificationPack } from '../qualifications.ts';
 import { navigate } from '../ui/router.tsx';
 import { bootQualification, previewEnabled, writePointer, type BackupFile } from './storage.ts';
 import { activeQualification, openRecord } from './store.ts';
@@ -94,22 +94,44 @@ export function canSwitchQualification(): boolean {
   return selectableQualifications(previewEnabled()).length > 1;
 }
 
-/** 資格を切り替える: 教材を読み込み、その資格の記録に入れ替えて、最初の画面（今日）へ移る。次に起動したときも、この資格を開く */
+/**
+ * 資格を切り替える: 教材を読み込み、その資格の記録に入れ替えて、最初の画面（今日）へ移る。次に起動したときも、この資格を開く。
+ * この端末で選べない資格（公開前の資格など）には切り替えない（切り替えると、次に起動したときに開けなくなる）。
+ */
 export function switchQualification(id: QualificationId): Promise<void> {
+  const meta = qualificationMeta(id);
+  if (!meta || !isSelectable(meta, previewEnabled())) return Promise.resolve();
   return openQualification(id, { remember: true, goHome: true });
+}
+
+/**
+ * バックアップを復元したあとに開く資格を決める。開ける資格が無ければ null。
+ *  - 開いている資格の記録がバックアップにあれば、その資格（切り替えない）
+ *  - なければ、バックアップに記録があり、この端末で選べる資格。
+ *    バックアップを書き出したときに開いていた資格を優先し、それを選べなければ、資格の一覧で最初のもの
+ * null になるのは、公開前の資格の記録だけのバックアップを、その資格を選べない端末で復元したとき。
+ */
+export function qualificationAfterRestore(file: BackupFile): QualificationId | null {
+  const active = activeQualification();
+  if (active && file.records[active.id]) return active.id;
+  const ids = selectableQualifications(previewEnabled())
+    .map((q) => q.id)
+    .filter((id) => file.records[id]);
+  return ids.find((id) => id === file.exportedFrom) ?? ids[0] ?? null;
 }
 
 /**
  * バックアップを復元したあと、その記録で続きを始める（最初の設定の前や、資格を選ぶ前に復元したとき）。
  * 開いている資格の記録がバックアップにあれば、そのまま最初の画面へ移る。
- * なければ、バックアップを書き出したときに開いていた資格（分からなければ、入っていた最初の記録の資格）を開く。
+ * なければ、バックアップにあった資格のうち、この端末で選べるものを開く（決め方は qualificationAfterRestore）。
+ * 選べる資格の記録が 1 つも無ければ、何もしない（資格を切り替えず、「最後に開いた資格」も書き換えず、ページも移らない）。
  */
 export function continueFromBackup(file: BackupFile): Promise<void> {
-  const active = activeQualification();
-  if (active && file.records[active.id]) {
+  const id = qualificationAfterRestore(file);
+  if (!id) return Promise.resolve();
+  if (activeQualification()?.id === id) {
     if (typeof window !== 'undefined') navigate({ name: 'home' });
     return Promise.resolve();
   }
-  const id = file.exportedFrom ?? (Object.keys(file.records) as QualificationId[])[0];
-  return id ? switchQualification(id) : Promise.resolve();
+  return switchQualification(id);
 }

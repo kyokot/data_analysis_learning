@@ -171,7 +171,10 @@ export function ReviewPage() {
     return (
       <div className="stack">
         <h1 className="page-title">今日の復習</h1>
-        <p className="notice">いま出せる復習はありません。確認テストに合格した単元の「定着チェック」は翌日以降に、間違えた問題は1日後・3日後・7日後に（類題があれば数値を変えて）出ます。定着した単元は、14日後・30日後・60日後に「おさらい」として出ます。</p>
+        <p className="notice">
+          {/* 「類題があれば…」は、類題のある資格でだけ書く */}
+          {`いま出せる復習はありません。確認テストに合格した単元の「定着チェック」は翌日以降に、間違えた問題は1日後・3日後・7日後に${course.generators.size > 0 ? '（類題があれば数値を変えて）' : ''}出ます。定着した単元は、14日後・30日後・60日後に「おさらい」として出ます。`}
+        </p>
         <Link to={{ name: 'home' }} className="btn btn--primary">
           今日の一歩へ
         </Link>

@@ -172,6 +172,15 @@ export function summarizeProgress(p: Progress): ProgressSummary {
   };
 }
 
+/**
+ * 資格を選ぶ画面に出す、その資格の記録のひとこと。
+ * 合格した単元の数は書かない（ここでは教材を読まないので、学習ルートの単元だけを数えられず、最初の画面の数と食い違うため）。
+ */
+export function recordLine(s: Pick<ProgressSummary, 'answered' | 'lastStudiedOn' | 'createdOn'>): string {
+  const last = s.lastStudiedOn ? `最後の学習日 ${s.lastStudiedOn.replaceAll('-', '/')}` : `始めた日 ${s.createdOn.replaceAll('-', '/')}`;
+  return `この端末に記録があります（解いた問題 ${s.answered}問・${last}）。`;
+}
+
 export interface RestoreSummary {
   id: QualificationId;
   /** 資格の名前 */

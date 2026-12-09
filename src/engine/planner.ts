@@ -195,11 +195,11 @@ export function computeReadiness(course: Course, p: Progress): Readiness {
   };
 }
 
-/** まだ合格していない前提単元（単元ページで「先にこちら」を案内する） */
+/** まだ合格していない前提単元（単元ページで「先にこちら」を案内する）。教材がまだ無い単元は、終えようがないので案内しない */
 export function missingPrerequisites(course: Course, p: Progress, unit: Unit): Unit[] {
   return unit.prerequisites
     .map((id) => course.units.get(id))
-    .filter((u): u is Unit => !!u && !isDone(p, u.id));
+    .filter((u): u is Unit => !!u && course.content.has(u.id) && !isDone(p, u.id));
 }
 
 /** まだ確認していない補習単元 */

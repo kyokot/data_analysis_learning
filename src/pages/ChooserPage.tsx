@@ -5,23 +5,20 @@
  */
 import { APP_NAME, APP_TAGLINE } from '../config.ts';
 import { selectableQualifications, type QualificationMeta } from '../qualifications.ts';
-import { summarizeProgress } from '../store/persistence.ts';
+import { recordLine, summarizeProgress } from '../store/persistence.ts';
 import { switchQualification } from '../store/session.ts';
 import { previewEnabled } from '../store/storage.ts';
 import { recordOf, useActiveQualification, useProgress } from '../store/store.ts';
 import { Link } from '../ui/router.tsx';
 
 /** この端末にある、その資格の記録のひとこと（学習を始めた記録だけ。無ければ null） */
-function recordLine(q: QualificationMeta): string | null {
+function recordLineOf(q: QualificationMeta): string | null {
   const p = recordOf(q.id);
-  if (!p?.settings.onboarded) return null;
-  const s = summarizeProgress(p);
-  const last = s.lastStudiedOn ? `最後の学習日 ${s.lastStudiedOn.replaceAll('-', '/')}` : `始めた日 ${s.createdOn.replaceAll('-', '/')}`;
-  return `この端末に記録があります（合格した単元 ${s.passedUnits}・解いた問題 ${s.answered}問・${last}）。`;
+  return p?.settings.onboarded ? recordLine(summarizeProgress(p)) : null;
 }
 
 function Item({ q, open }: { q: QualificationMeta; open: boolean }) {
-  const record = recordLine(q);
+  const record = recordLineOf(q);
   return (
     <li className="card stack" data-qualification={q.id}>
       <div className="row">

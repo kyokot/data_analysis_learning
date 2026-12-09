@@ -1,8 +1,9 @@
 /** 資料室: 教材リスト・受験ガイド・設定とバックアップ・このサイトについて・図表ギャラリー */
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { REPO_URL } from '../config.ts';
 import { blindVerified, course, examGuide, qualification, scope } from '../content/index.ts';
-import type { Provider } from '../content/types.ts';
+import type { Provider, QualificationId } from '../content/types.ts';
 import { isValidDateStr, toDateStr } from '../engine/dates.ts';
 import { updateSettings } from '../engine/progress.ts';
 import { QUALIFICATIONS } from '../qualifications.ts';
@@ -21,8 +22,8 @@ import {
   summarizeRestore,
   useCanInstall,
 } from '../store/persistence.ts';
-import { canSwitchQualification, continueFromBackup } from '../store/session.ts';
-import { type BackupFile, exportBackup, importBackup } from '../store/storage.ts';
+import { canSwitchQualification, continueFromBackup, qualificationAfterRestore } from '../store/session.ts';
+import { type BackupFile, type BackupRecords, exportBackup, importBackup } from '../store/storage.ts';
 import { isPersisted, markBackedUp, recordOf, resetActiveRecord, restoreRecords, startedRecords, update, useActiveQualification, useProgress } from '../store/store.ts';
 import { typeLabel } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
@@ -373,6 +374,9 @@ function DeviceStorage({ onboarded }: { onboarded: boolean }) {
 
 type At = 'file' | 'copy' | 'text';
 
+/** その記録の集まりに入っている資格 */
+const idsOf = (records: BackupRecords) => Object.keys(records) as QualificationId[];
+
 /**
  * 設定とバックアップ。資格を選ぶ前（開いている資格が無いとき）にも、バックアップから始めるために開ける。
  * そのときは教材が無いので、ここでは教材（course など）を読まないこと。
@@ -387,11 +391,14 @@ export function DataPage() {
   const [asking, setAsking] = useState<'reset' | null>(null);
   const [pending, setPending] = useState<{ file: BackupFile; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  /** 増やすと、このページを描き直す（文字列の欄を、いまこの端末にある記録で作り直すため） */
+  const [, setRedraw] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const restoreBtnRef = useRef<HTMLButtonElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
-  // この端末にある記録を（ほかの資格のものも）、1 つのバックアップにまとめる
+  // この端末にある記録を（ほかの資格のものも）、1 つのバックアップにまとめる。
+  // ここで作るのは、画面に見せる分（入る資格の名前と、文字列の欄）。保存・コピーするときは、その時点の記録で作り直す（makeBackup）
   const records = onboarded ? startedRecords() : {};
   const backup = active && onboarded ? exportBackup(records, active.id) : '';
   const fileName = backupFileName(today);
@@ -403,7 +410,18 @@ export function DataPage() {
 
   const say = (t: string, at: At) => setMessage({ text: t, at });
   const statusAt = (at: At) => <Status text={message?.at === at ? message.text : null} />;
-  const markDone = () => markBackedUp(today);
+
+  /**
+   * バックアップを、いまこの端末にある記録から作る（保存・コピーの操作をした時点で呼ぶ）。
+   * このページを描いたときの記録で作ると、そのあと別のタブで学習した分が入らない。
+   * ids は、このバックアップに入れた記録の資格（バックアップした日は、この資格の記録にだけ付ける）。
+   */
+  const makeBackup = () => {
+    const now = active && onboarded ? startedRecords() : {};
+    return { text: active ? exportBackup(now, active.id) : '', ids: idsOf(now) };
+  };
+  /** 文字列の欄を、いまこの端末にある記録で作り直す（すぐに描き直すので、続けて欄の文字列を選択できる） */
+  const redrawOut = () => flushSync(() => setRedraw((n) => n + 1));
 
   // 読み込んだら確認の枠を画面に出し、フォーカスを移す（スマホではタブバーの下に隠れることがあるため）。
   // 「置き換える」ではなく枠に移すので、Enter の押し間違いで置き換わることはない。
@@ -416,12 +434,13 @@ export function DataPage() {
 
   const saveFile = async () => {
     setMessage(null);
-    const r = await saveBackupFile(backup, fileName);
+    const made = makeBackup();
+    const r = await saveBackupFile(made.text, fileName);
     if (r === 'downloaded') {
-      markDone();
+      markBackedUp(today, made.ids);
       say(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`, 'file');
     } else if (r === 'shared') {
-      markDone();
+      markBackedUp(today, made.ids);
       say(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`, 'file');
     } else if (r === 'cancelled') {
       say('保存をやめました。', 'file');
@@ -431,11 +450,14 @@ export function DataPage() {
   };
 
   const copy = async () => {
+    const made = makeBackup();
     try {
-      await navigator.clipboard.writeText(backup);
+      await navigator.clipboard.writeText(made.text);
       setCopied(true);
-      markDone();
+      markBackedUp(today, made.ids);
     } catch {
+      // 手動でコピーしてもらう文字列も、いまの記録で作り直してから選択する
+      redrawOut();
       (document.getElementById('backup-out') as HTMLTextAreaElement | null)?.select();
       setCopied(false);
       say('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。', 'copy');
@@ -477,6 +499,11 @@ export function DataPage() {
   const rows = pending ? summarizeRestore(pending.file.records, recordOf) : [];
   const plain = rows.length === 1 && rows[0]!.id === active?.id;
   const replacing = rows.some((r) => r.current);
+  /**
+   * 最初の設定の前・資格を選ぶ前に復元するとき、読み込んだ記録で続きを始められるか。
+   * 始められないのは、公開前の資格の記録だけのファイルを、その資格を選べない端末で読み込むとき（記録は保存するが、開けない）。
+   */
+  const starting = !onboarded && pending !== null && qualificationAfterRestore(pending.file) !== null;
   const names = (list: { name: string }[]) => list.map((r) => `「${r.name}」`).join('と');
 
   const doImport = () => {
@@ -486,7 +513,7 @@ export function DataPage() {
     const unsaved = restoreRecords(file.records, today);
     setPending(null);
     if (from === 'text') setText('');
-    if (!onboarded) {
+    if (starting) {
       // 最初の設定の前・資格を選ぶ前: 復元した記録で続きを始める
       void continueFromBackup(file);
       return;
@@ -496,9 +523,12 @@ export function DataPage() {
     say(
       lost.length > 0
         ? `${names(lost)}の記録は、この端末に保存できませんでした（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。`
-        : plain
-          ? 'バックアップから復元しました。'
-          : `${names(rows)}の記録を、バックアップから復元しました。`,
+        : !onboarded
+          ? // 公開前の資格の記録だけだった: 記録は保存したが、その資格へは切り替えず、このページにとどまる
+            `${from === 'text' ? '貼り付けた記録' : 'このファイルの記録'}は、この端末に保存しました。ただし、まだ公開していない資格の記録なので、いまは開けません。`
+          : plain
+            ? 'バックアップから復元しました。'
+            : `${names(rows)}の記録を、バックアップから復元しました。`,
       from === 'text' ? 'text' : 'file',
     );
   };
@@ -515,7 +545,7 @@ export function DataPage() {
         <strong>
           {plain && replacing
             ? `いまの進み具合を、${source}の内容で置き換えます。`
-            : !replacing && !onboarded
+            : !replacing && starting
               ? `${source}の記録で続きを始めます。`
               : replacing
                 ? `${source}の内容で、次の資格の記録を置き換えます。`
@@ -529,7 +559,7 @@ export function DataPage() {
       {onboarded && active && !rows.some((r) => r.id === active.id) ? <p>いま開いている「{active.name}」の記録は変わりません。</p> : null}
       <div className="row">
         <button type="button" className="btn btn--primary" onClick={doImport}>
-          {replacing ? '置き換える' : onboarded ? '読み込む' : 'この記録で始める'}
+          {replacing ? '置き換える' : starting ? 'この記録で始める' : '読み込む'}
         </button>
         <button type="button" className="btn" onClick={cancel}>
           やめる
@@ -575,14 +605,30 @@ export function DataPage() {
         {pending && pending.from !== 'text' ? confirmBox : null}
         {statusAt('file')}
 
-        <details>
+        <details
+          onToggle={(e) => {
+            // 開いたときに、文字列の欄を、いまこの端末にある記録で作り直す
+            if (e.currentTarget.open) setRedraw((n) => n + 1);
+          }}
+        >
           <summary>{onboarded ? '文字列でコピー・貼り付けする（ファイルが使えないとき）' : '文字列を貼り付けて始める（ファイルが使えないとき）'}</summary>
           <div className="stack">
             {onboarded ? (
               <>
                 <div className="field">
                   <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
-                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markDone} />
+                  <textarea
+                    className="input"
+                    id="backup-out"
+                    readOnly
+                    value={backup}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      redrawOut();
+                      el.select();
+                    }}
+                    onCopy={() => markBackedUp(today, idsOf(records))}
+                  />
                 </div>
                 <button type="button" className="btn" onClick={() => void copy()}>
                   {copied ? 'コピーしました' : 'バックアップをコピー'}
