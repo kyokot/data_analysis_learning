@@ -1,6 +1,6 @@
 /** 暗記カード: 選ぶ（ハブ）→ めくる（手でめくる／流し見）→ 結果 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { course } from '../content/index.ts';
+import { course, qualification } from '../content/index.ts';
 import { plainText } from '../content/richtext.ts';
 import type { Card, Grade } from '../content/types.ts';
 import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds, type CardScope } from '../engine/cards.ts';
@@ -11,6 +11,7 @@ import { useToday } from '../ui/hooks.ts';
 import { Rich } from '../ui/RichText.tsx';
 import { Link, navigate } from '../ui/router.tsx';
 import { speak, speechAvailable, stopSpeaking } from '../ui/speech.ts';
+import { cardTopics, goalLabel, hasGoalChoice } from '../ui/wording.ts';
 
 /* ---------- 設定（この端末だけに保存する好み） ---------- */
 
@@ -41,8 +42,11 @@ function savePrefs(p: Prefs) {
   }
 }
 
-/** ハブで選んだ内容を、めくる画面に渡す（画面の再読み込みでは消える） */
-let pending: { cards: Card[]; label: string; prefs: Prefs } | null = null;
+/**
+ * ハブで選んだ内容を、めくる画面に渡す（画面の再読み込みでは消える）。
+ * どの資格のカードかも覚えておく（資格を切り替えたあとに「戻る」でめくる画面へ来ても、前の資格のカードを出さないため）。
+ */
+let pending: { cards: Card[]; label: string; prefs: Prefs; qualificationId: string } | null = null;
 
 const KIND_LABEL: Record<Card['kind'], string> = { term: '用語', formula: '公式', rule: 'コツ', pitfall: '間違えやすい' };
 
@@ -63,11 +67,13 @@ export function CardsHub({ unitId }: { unitId?: string }) {
   const todaySession = useMemo(() => buildCardSession(course, p, today, { kind: 'today' }, () => 0.5), [p, today]);
   const goal: Grade = p.settings.goal;
   const units = course.curriculum.units.filter((u) => course.decks.has(u.id) && (u.grade >= goal || isSupportUnit(course, u)));
+  // 「3級の全範囲から」のように、目標の名前を添える（目標が 1 つだけの資格では「全範囲から」）
+  const whole = `${hasGoalChoice(qualification) ? `${goalLabel(qualification, goal)}の` : ''}全範囲から`;
 
   const start = (scope: CardScope, label: string, size?: number) => {
     const cards = buildCardSession(course, p, today, scope, rng, size);
     if (cards.length === 0) return;
-    pending = { cards, label, prefs };
+    pending = { cards, label, prefs, qualificationId: qualification.id };
     navigate({ name: 'flash' });
     window.scrollTo(0, 0);
   };
@@ -76,11 +82,27 @@ export function CardsHub({ unitId }: { unitId?: string }) {
     if (unitId) document.getElementById(`deck-${unitId}`)?.scrollIntoView({ block: 'center' });
   }, [unitId]);
 
+  // 覚えるものの言い方は、資格ごとに変えられる（法律の試験に「公式」は合わない）
+  const lead = <p className="muted small">{`読む時間がないときに。${cardTopics(qualification)}を1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。`}</p>;
+
+  // カードが 1 枚もまだ無い資格（教材を作っている途中）では、めくる入口を出さない
+  if (course.decks.size === 0) {
+    return (
+      <div className="stack stack--lg">
+        <div className="stack">
+          <h1 className="page-title">暗記カード</h1>
+          {lead}
+        </div>
+        <p className="notice">暗記カードは準備中です。カードができた単元から、順にめくれるようになります。</p>
+      </div>
+    );
+  }
+
   return (
     <div className="stack stack--lg">
       <div className="stack">
         <h1 className="page-title">暗記カード</h1>
-        <p className="muted small">読む時間がないときに。用語・公式・判断のコツを1枚ずつめくって覚えます。覚えたカードは1日→3日→7日→16日→35日と間をあけて出し直します。</p>
+        {lead}
       </div>
 
       <section className="step-card" aria-labelledby="today-cards">
@@ -165,8 +187,8 @@ export function CardsHub({ unitId }: { unitId?: string }) {
             );
           })}
         </ul>
-        <button type="button" className="btn btn--block" onClick={() => start({ kind: 'grade', grade: goal }, `${goal}級の全範囲から`, 20)}>
-          {goal}級の全範囲から20枚
+        <button type="button" className="btn btn--block" onClick={() => start({ kind: 'grade', grade: goal }, whole, 20)}>
+          {whole}20枚
         </button>
       </section>
     </div>
@@ -177,7 +199,7 @@ export function CardsHub({ unitId }: { unitId?: string }) {
 
 export function FlashRun() {
   const today = useToday();
-  const [session] = useState(() => pending);
+  const [session] = useState(() => (pending?.qualificationId === qualification.id ? pending : null));
   const [queue, setQueue] = useState<Card[]>(() => session?.cards ?? []);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -338,6 +360,7 @@ export function FlashRun() {
         {flipped ? (
           <span className="flashcard__back">
             <Rich text={card.back} />
+            {card.basis ? <span className="basis">根拠: {card.basis}</span> : null}
           </span>
         ) : (
           <span className="flashcard__hint small muted">{auto ? '' : 'タップしてめくる'}</span>

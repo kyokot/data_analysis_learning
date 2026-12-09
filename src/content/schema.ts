@@ -4,20 +4,69 @@
 import { z } from 'zod';
 
 const text = z.string().min(1);
-const grade = z.union([z.literal(4), z.literal(3)]);
+/** 級（数字が小さいほど上の級）。使える数字は資格ごとの qualification.json の goals で決まり、validate.ts で照合する */
+const grade = z.number().int().positive();
+const slug = z.string().regex(/^[a-z][a-z0-9-]*$/);
+/** 分野の id。curriculum.json の domains にあるかどうかは validate.ts で照合する */
+const domainId = slug;
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-export const domainIds = [
-  'math',
-  'survey',
-  'graphs',
-  'summary',
-  'relation',
-  'timeseries',
-  'probability',
-  'distribution',
-  'inference',
-] as const;
-const domainId = z.enum(domainIds);
+/* ---------- 資格の設定 ---------- */
+
+const contentRules = z.strictObject({
+  practiceMin: z.number().int().positive().optional(),
+  examMin: z.union([z.number().int().nonnegative(), z.record(z.string().regex(/^[1-9]\d*$/), z.number().int().nonnegative())]).optional(),
+  supportPracticeMin: z.number().int().positive().optional(),
+  cardMin: z.number().int().positive().optional(),
+  cardMax: z.number().int().positive().optional(),
+});
+
+export const qualificationSchema = z.strictObject({
+  id: slug,
+  name: text,
+  shortName: text,
+  appName: text,
+  tagline: text,
+  status: z.enum(['ready', 'draft', 'hidden']),
+  draftNote: text.optional(),
+  goals: z.array(z.strictObject({ grade, label: text, hint: text.optional() })).min(1),
+  defaultGoal: grade,
+  lawAsOf: dateStr.optional(),
+  disclaimer: text,
+  texts: z.strictObject({
+    goalPrefix: text.optional(),
+    gradeWord: text.optional(),
+    goalNote: text.optional(),
+    examDateNote: text,
+    unofficialNote: text,
+    verifyNote: text,
+    mockTips: z.array(text),
+    guideTips: z.array(text),
+    curriculumBasis: text,
+    makingNote: text,
+    reviewer: text,
+    reference: text,
+    aboutNotes: z.array(text),
+    externalLabel: text.max(80),
+    trademark: text,
+    cardTopics: text.optional(),
+    refresherLead: text.optional(),
+    supportNote: text.optional(),
+  }),
+  rules: contentRules.optional(),
+});
+
+/* ---------- 受験ガイド ---------- */
+
+export const examGuideSchema = z.strictObject({
+  checkedOn: dateStr,
+  basis: text,
+  summary: text,
+  exams: z.array(z.strictObject({ title: text, rows: z.array(z.strictObject({ label: text, value: text })).min(1) })).min(1),
+  links: z.array(z.strictObject({ title: text, url: z.string().regex(/^https:\/\//), note: text.optional() })),
+  booksNote: text.optional(),
+  books: z.array(z.strictObject({ title: text, publisher: text, price: text, note: text })),
+});
 
 /* ---------- カリキュラム ---------- */
 
@@ -30,7 +79,7 @@ const stage = z.strictObject({
 });
 
 const unit = z.strictObject({
-  id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+  id: slug,
   stageId: text,
   title: text,
   grade,
@@ -44,11 +93,15 @@ const unit = z.strictObject({
 
 const mock = z.strictObject({
   grade,
+  label: text.optional(),
   questions: z.number().int().positive(),
   minutes: z.number().int().positive(),
   passLine: z.number().min(0).max(100),
   safeLine: z.number().min(0).max(100),
-  domains: z.partialRecord(domainId, z.number().int().nonnegative()),
+  passRange: z.strictObject({ min: z.number().int().nonnegative(), max: z.number().int().nonnegative() }).optional(),
+  passNote: text.optional(),
+  order: z.literal('domain').optional(),
+  domains: z.record(domainId, z.number().int().nonnegative()),
 });
 
 export const curriculumSchema = z.strictObject({
@@ -217,6 +270,8 @@ const question = z.strictObject({
   answer: z.number().int().nonnegative(),
   explanation: z.string().min(30),
   choiceNotes: z.array(text).min(4).max(5),
+  choiceBasis: z.array(text.max(80)).min(4).max(5).optional(),
+  basis: text.max(120).optional(),
 });
 
 /** 1 問のスキーマ（類題ジェネレーターの出力の検査にも使う） */
@@ -237,6 +292,7 @@ const card = z.strictObject({
   back: text.max(260),
   sayFront: text.max(160).optional(),
   sayBack: text.max(400).optional(),
+  basis: text.max(120).optional(),
 });
 
 export const cardDeckSchema = z.strictObject({

@@ -22,9 +22,11 @@ export type Route =
   | { name: 'scope' }
   | { name: 'cards'; id?: string }
   | { name: 'flash' }
-  | { name: 'figures' };
+  | { name: 'figures' }
+  /** 学ぶ資格を選ぶ・切り替える */
+  | { name: 'switch' };
 
-const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope', 'cards', 'flash'] as const;
+const SIMPLE = ['home', 'route', 'review', 'drill', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope', 'cards', 'flash', 'switch'] as const;
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');

@@ -1,5 +1,5 @@
 import { reportUrl } from '../config.ts';
-import { course, officialRowsFor } from '../content/index.ts';
+import { course, officialRowsFor, qualification, scope } from '../content/index.ts';
 import type { ResourceLink, Unit } from '../content/types.ts';
 import { formatJa } from '../engine/dates.ts';
 import { isSupportUnit, RULES, unitProgress } from '../engine/model.ts';
@@ -10,6 +10,7 @@ import { linksFor, provider, stageOf, StatusChip, typeLabel } from '../ui/common
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { Formula, Inline, Rich } from '../ui/RichText.tsx';
 import { Ext, Link } from '../ui/router.tsx';
+import { goalLabel, hasGoalChoice, lawAsOfText } from '../ui/wording.ts';
 
 function searchUrl(link: ResourceLink, unit: Unit): string {
   let host = '';
@@ -79,13 +80,14 @@ export function UnitPage({ id }: { id: string }) {
   const L = content?.lesson;
   const practiceCount = content?.questions.filter((q) => q.pool === 'practice').length ?? 0;
   const gens = course.generatorsByUnit.get(id) ?? [];
+  const lawAsOf = lawAsOfText(qualification);
+  // 見出しの上の一言: ステージの名前と、補習か、どの級の範囲か（級が 1 つだけの資格では、級は書かない）
+  const eyebrow = [stage?.title, support ? '補習' : hasGoalChoice(qualification) ? `${goalLabel(qualification, unit.grade)}の範囲` : undefined].filter(Boolean).join('・');
 
   return (
     <div className="stack stack--lg">
       <header className="stack">
-        <p className="eyebrow">
-          {stage?.title}・{support ? '補習' : `${unit.grade}級の範囲`}
-        </p>
+        <p className="eyebrow">{eyebrow}</p>
         <h1 className="page-title">{unit.title}</h1>
         <div className="row">
           <StatusChip status={up.status} />
@@ -102,18 +104,22 @@ export function UnitPage({ id }: { id: string }) {
               </li>
             ))}
           </ul>
-          <p className="small muted">
-            公式の出題範囲表での位置づけ:{' '}
-            {officialRowsFor(unit.id).length
-              ? officialRowsFor(unit.id)
-                  .map((r) => `${r.grade}級「${r.major}${r.minor ? `／${r.minor}` : ''}」`)
-                  .join('、')
-              : '範囲表に独立した項目はなく、他の単元の前提となる内容'}
-            {' '}
-            <Link to={{ name: 'scope' }}>対応表</Link>
-          </p>
+          {scope ? (
+            <p className="small muted">
+              公式の出題範囲表での位置づけ:{' '}
+              {officialRowsFor(unit.id).length
+                ? officialRowsFor(unit.id)
+                    .map((r) => `${goalLabel(qualification, r.grade)}「${r.major}${r.minor ? `／${r.minor}` : ''}」`)
+                    .join('、')
+                : '範囲表に独立した項目はなく、他の単元の前提となる内容'}
+              {' '}
+              <Link to={{ name: 'scope' }}>対応表</Link>
+            </p>
+          ) : null}
+          {lawAsOf && content ? <p className="small muted">{lawAsOf}</p> : null}
         </div>
-        {missing.length > 0 ? (
+        {!content ? <p className="notice">この単元は準備中です。教材と確認テストができしだい、ここで学べるようになります。</p> : null}
+        {content && missing.length > 0 ? (
           <p className="notice notice--warn">
             この単元は「{missing.map((u) => u.title).join('」「')}」の内容を使います。先に
             <Link to={{ name: 'unit', id: missing[0]!.id }}>{missing[0]!.title}</Link>
@@ -122,7 +128,7 @@ export function UnitPage({ id }: { id: string }) {
         ) : null}
         {refreshers.length > 0 ? (
           <p className="notice notice--accent">
-            計算に不安があれば、先に補習を5〜10分:{' '}
+            {qualification.texts.refresherLead ?? '不安があれば'}、先に補習を5〜10分:{' '}
             {refreshers.map((u, i) => (
               <span key={u.id}>
                 {i > 0 ? '、' : ''}
@@ -145,43 +151,45 @@ export function UnitPage({ id }: { id: string }) {
           </section>
         ) : null}
 
-        <section className="ustep" aria-labelledby="st-read">
-          <h2 className="section-title ustep__head" id="st-read">
-            無料の教材で学ぶ
-          </h2>
-          {primary.length > 0 ? (
-            <>
-              <p className="small muted">まずはこの1本。外部サイトが別のタブで開きます。読み終えたら、このタブに戻ってきてください。</p>
-              <ul className="stack">
-                {primary.map((l) => (
-                  <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} primary />
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="notice">この単元の教材リンクは準備中です。下の要点を読み、「{unit.title}」で検索するか、資料室の教材リストから探してください。</p>
-          )}
-          {supplement.length > 0 ? (
-            <details>
-              <summary>合わなかったら・別の角度から（{supplement.length}件）</summary>
-              <ul className="stack">
-                {supplement.map((l) => (
-                  <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} />
-                ))}
-              </ul>
-            </details>
-          ) : null}
-          {math.length > 0 ? (
-            <details>
-              <summary>数学でつまずいたら（{math.length}件）</summary>
-              <ul className="stack">
-                {math.map((l) => (
-                  <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} />
-                ))}
-              </ul>
-            </details>
-          ) : null}
-        </section>
+        {content || primary.length + supplement.length + math.length > 0 ? (
+          <section className="ustep" aria-labelledby="st-read">
+            <h2 className="section-title ustep__head" id="st-read">
+              無料の教材で学ぶ
+            </h2>
+            {primary.length > 0 ? (
+              <>
+                <p className="small muted">まずはこの1本。外部サイトが別のタブで開きます。読み終えたら、このタブに戻ってきてください。</p>
+                <ul className="stack">
+                  {primary.map((l) => (
+                    <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} primary />
+                  ))}
+                </ul>
+              </>
+            ) : content ? (
+              <p className="notice">この単元の教材リンクは準備中です。下の要点を読み、「{unit.title}」で検索するか、資料室の教材リストから探してください。</p>
+            ) : null}
+            {supplement.length > 0 ? (
+              <details>
+                <summary>合わなかったら・別の角度から（{supplement.length}件）</summary>
+                <ul className="stack">
+                  {supplement.map((l) => (
+                    <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} />
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+            {math.length > 0 ? (
+              <details>
+                <summary>数学でつまずいたら（{math.length}件）</summary>
+                <ul className="stack">
+                  {math.map((l) => (
+                    <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} />
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+          </section>
+        ) : null}
 
         {L ? (
           <section className="ustep" aria-labelledby="st-points" id="points">
@@ -248,35 +256,31 @@ export function UnitPage({ id }: { id: string }) {
           </section>
         ) : null}
 
-        <section className="ustep" aria-labelledby="st-check">
-          <h2 className="section-title ustep__head" id="st-check">
-            確認テストで確かめる
-          </h2>
-          {!content ? (
-            <p className="notice">この単元の確認テストは準備中です。</p>
-          ) : (
-            <>
-              {up.status === 'mastered' ? (
-                <p>
-                  この単元は<b>定着</b>しています{up.masteredOn ? `（${formatJa(up.masteredOn)}）` : ''}。練習として受け直すこともできます。
-                </p>
-              ) : up.status === 'passed' ? (
-                <p>
-                  確認テストに<b>合格</b>しました。{up.confirmDue ? `${formatJa(up.confirmDue)}以降の復習に「定着チェック」（別の${RULES.confirmSize}問）が出ます。` : ''}
-                </p>
-              ) : (
-                <p>
-                  {Math.min(RULES.checkSize, practiceCount)}問のうち{RULES.checkPass}問以上の正解で合格です。読んだだけでは進みません。<b>解けたら次へ</b>進みます。
-                  {up.lastCheck ? `（前回 ${up.lastCheck.correct}/${up.lastCheck.total}問）` : ''}
-                </p>
-              )}
-              <Link to={{ name: 'check', id }} className={`btn btn--block${up.status === 'new' || up.status === 'learning' ? ' btn--primary' : ''}`}>
-                {up.status === 'new' || up.status === 'learning' ? '確認テストを受ける' : '練習としてもう一度受ける'}
-              </Link>
-              {!support && up.status === 'new' ? <p className="small muted">すでに知っている内容なら、教材を読まずに受けて構いません。合格すれば次の単元へ進めます。</p> : null}
-            </>
-          )}
-        </section>
+        {content ? (
+          <section className="ustep" aria-labelledby="st-check">
+            <h2 className="section-title ustep__head" id="st-check">
+              確認テストで確かめる
+            </h2>
+            {up.status === 'mastered' ? (
+              <p>
+                この単元は<b>定着</b>しています{up.masteredOn ? `（${formatJa(up.masteredOn)}）` : ''}。練習として受け直すこともできます。
+              </p>
+            ) : up.status === 'passed' ? (
+              <p>
+                確認テストに<b>合格</b>しました。{up.confirmDue ? `${formatJa(up.confirmDue)}以降の復習に「定着チェック」（別の${RULES.confirmSize}問）が出ます。` : ''}
+              </p>
+            ) : (
+              <p>
+                {Math.min(RULES.checkSize, practiceCount)}問のうち{RULES.checkPass}問以上の正解で合格です。読んだだけでは進みません。<b>解けたら次へ</b>進みます。
+                {up.lastCheck ? `（前回 ${up.lastCheck.correct}/${up.lastCheck.total}問）` : ''}
+              </p>
+            )}
+            <Link to={{ name: 'check', id }} className={`btn btn--block${up.status === 'new' || up.status === 'learning' ? ' btn--primary' : ''}`}>
+              {up.status === 'new' || up.status === 'learning' ? '確認テストを受ける' : '練習としてもう一度受ける'}
+            </Link>
+            {!support && up.status === 'new' ? <p className="small muted">すでに知っている内容なら、教材を読まずに受けて構いません。合格すれば次の単元へ進めます。</p> : null}
+          </section>
+        ) : null}
       </div>
 
       {content || practice.length > 0 ? (

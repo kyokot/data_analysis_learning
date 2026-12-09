@@ -1,8 +1,8 @@
 /**
- * 公式の出題範囲表（content/scope.json）と、当サイトの教材の対応を調べる。
+ * 公式の出題範囲表（content/<資格>/scope.json。無い資格もある）と、当サイトの教材の対応を調べる。
  * 各用語について、対応する単元の「到達目標」「要点」「問題」「類題」の中で扱っているかを数える。
  */
-import type { Question } from './types.ts';
+import type { Grade, Question } from './types.ts';
 import type { Course } from '../engine/model.ts';
 import { makeQuestion } from '../generators/types.ts';
 
@@ -22,7 +22,7 @@ export interface ScopeRow {
 }
 
 export interface ScopeGrade {
-  grade: 4 | 3;
+  grade: Grade;
   title: string;
   version: string;
   pdf: string;
@@ -31,8 +31,14 @@ export interface ScopeGrade {
 }
 
 export interface ScopeData {
+  /** 作成者向けの覚え書き（画面には出さない） */
   note: string;
   checkedOn: string;
+  /** ページの冒頭の説明（このあとに「（◯◯に公式サイトで確認）。」と leadNote を続けて出す） */
+  lead: string;
+  leadNote: string;
+  /** ページの末尾に出す、出題範囲表の出どころと、対応づけが当サイトによるものであることの説明 */
+  source: string;
   grades: ScopeGrade[];
 }
 
@@ -72,6 +78,11 @@ function questionText(q: Question): string {
 }
 
 const sampleCache = new Map<string, string>();
+
+/** 類題の見本の控えを捨てる。控えはジェネレーター id だけで引くので、教材（資格）を切り替えるときに呼ぶ */
+export function clearSampleCache(): void {
+  sampleCache.clear();
+}
 
 function generatorText(course: Course, genId: string): string {
   let t = sampleCache.get(genId);

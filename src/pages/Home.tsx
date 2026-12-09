@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { course } from '../content/index.ts';
+import { course, qualification } from '../content/index.ts';
 import { diffDays, formatJa } from '../engine/dates.ts';
 import { unitProgress } from '../engine/model.ts';
-import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Step } from '../engine/planner.ts';
+import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
 import { hours, rng } from '../ui/common.tsx';
 import { cardCounts, startedUnitIds } from '../engine/cards.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link, type Route } from '../ui/router.tsx';
+import { goalLabel, goalTitle, mockName, passWording, ratioJa, routeGrades } from '../ui/wording.ts';
 
 interface StepView {
   eyebrow: string;
@@ -17,7 +18,8 @@ interface StepView {
   to: Route;
 }
 
-function describe(step: Step, p: ReturnType<typeof useProgress>): StepView {
+function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readiness): StepView {
+  const texts = qualification.texts;
   switch (step.kind) {
     case 'review': {
       const confirms = step.plan.confirms.map((c) => course.units.get(c.unitId)?.title ?? '').filter(Boolean);
@@ -42,7 +44,7 @@ function describe(step: Step, p: ReturnType<typeof useProgress>): StepView {
         ? {
             eyebrow: '次の単元',
             title: u.title,
-            body: `目安${u.minutes}分。無料教材を読んで、5問の確認テストまで進みます。${refresh.length ? `計算に不安があれば、先に補習「${refresh[0]!.title}」を。` : ''}`,
+            body: `目安${u.minutes}分。無料教材を読んで、5問の確認テストまで進みます。${refresh.length ? `${texts.refresherLead ?? '不安があれば'}、先に補習「${refresh[0]!.title}」を。` : ''}`,
             cta: 'この単元を始める',
             to: { name: 'unit', id: u.id },
           }
@@ -60,12 +62,18 @@ function describe(step: Step, p: ReturnType<typeof useProgress>): StepView {
     }
     case 'mock': {
       const bp = blueprintFor(course, step.grade);
-      const base = `${bp?.questions ?? 30}問・${bp?.minutes ?? 60}分。`;
-      if (step.reason === 'milestone')
-        return { eyebrow: '腕試し', title: '4級の模試を受けてみる', body: `4級の範囲をひととおり終えました。${base}3級へ進む前に、土台が固まっているかを確かめられます（あとで受けても構いません）。`, cta: '模試のページへ', to: { name: 'mock' } };
+      const base = bp ? `${bp.questions}問・${bp.minutes}分。` : '';
+      const name = mockName(qualification, step.grade, bp);
+      if (step.reason === 'milestone') {
+        // 腕試しの模試は、目標より下の級を終えたところで出る。次に進む級の名前を添える
+        const grades = routeGrades(qualification, p.settings.goal);
+        const here = goalLabel(qualification, step.grade);
+        const onward = goalLabel(qualification, grades[grades.indexOf(step.grade) + 1] ?? p.settings.goal);
+        return { eyebrow: '腕試し', title: `${name}を受けてみる`, body: `${here}の範囲をひととおり終えました。${base}${onward}へ進む前に、土台が固まっているかを確かめられます（あとで受けても構いません）。`, cta: '模試のページへ', to: { name: 'mock' } };
+      }
       if (step.reason === 'first')
-        return { eyebrow: '総仕上げ', title: `${step.grade}級の模試を受ける`, body: `全単元の確認テストに合格しました。${base}まだ見ていない模試専用の問題で、初見の実力を確かめます。`, cta: '模試のページへ', to: { name: 'mock' } };
-      return { eyebrow: '総仕上げ', title: `${step.grade}級の模試にもう一度挑戦`, body: `${base}弱点を補強したら、もう一度測りましょう。`, cta: '模試のページへ', to: { name: 'mock' } };
+        return { eyebrow: '総仕上げ', title: `${name}を受ける`, body: `全単元の確認テストに合格しました。${base}まだ見ていない模試専用の問題で、初見の実力を確かめます。`, cta: '模試のページへ', to: { name: 'mock' } };
+      return { eyebrow: '総仕上げ', title: `${name}にもう一度挑戦`, body: `${base}弱点を補強したら、もう一度測りましょう。`, cta: '模試のページへ', to: { name: 'mock' } };
     }
     case 'weak': {
       const names = step.unitIds.map((id) => course.units.get(id)?.title ?? '').slice(0, 4);
@@ -77,15 +85,29 @@ function describe(step: Step, p: ReturnType<typeof useProgress>): StepView {
         to: { name: 'drill' },
       };
     }
-    case 'ready':
+    case 'ready': {
+      const bp = blueprintFor(course, step.grade);
       return {
         eyebrow: '受験の目安',
         title: '受験の目安に届きました',
-        body: `全単元に合格し、${step.grade}級の模試で8割を超えました。公式問題集で初見の実力を最終確認し、受験を申し込みましょう。`,
+        body: `全単元に合格し、${mockName(qualification, step.grade, bp)}で${ratioJa(bp?.safeLine ?? 80)}を超えました。${texts.externalLabel}で初見の実力を最終確認し、受験を申し込みましょう。`,
         cta: '受験ガイドを見る',
         to: { name: 'guide' },
       };
+    }
     case 'rest':
+      // この先の単元の教材が、まだできていないとき（作成中の資格）
+      if (step.unready)
+        return {
+          eyebrow: '今日の分',
+          title: 'この先の単元は準備中です',
+          body:
+            ready.available > 0
+              ? `いま学べる${ready.available}単元は、ひととおり終えました。残りの${step.unready}単元は、教材ができしだい学べるようになります。それまでは、復習と暗記カードで定着させましょう。`
+              : 'この資格の教材は、いま作っているところです。できた単元から、順に学べるようになります。',
+          cta: 'ルートを見る',
+          to: { name: 'route' },
+        };
       return { eyebrow: '今日の分', title: '今日やることは終わりです', body: '定着チェックは明日以降に出ます。余力があれば、ルートから好きな単元を復習できます。', cta: 'ルートを見る', to: { name: 'route' } };
   }
 }
@@ -96,14 +118,16 @@ export function Home() {
   const steps = useMemo(() => planToday(course, p, today, rng), [p, today]);
   const pace = useMemo(() => computePace(course, p, today), [p, today]);
   const ready = useMemo(() => computeReadiness(course, p), [p]);
-  const first = describe(steps[0]!, p);
-  const rest = steps.slice(1).map((s) => describe(s, p));
+  const first = describe(steps[0]!, p, ready);
+  const rest = steps.slice(1).map((s) => describe(s, p, ready));
   const bp = blueprintFor(course, ready.goal);
   const todayLog = p.days[today];
   const needBackup = ready.done > 0 && (!p.lastBackupOn || diffDays(p.lastBackupOn, today) > 14);
 
   let paceText: string;
-  if (pace.remainingMinutes === 0) paceText = '学習ルートを最後まで進みました。';
+  // 教材ができていない単元が残る資格（作成中）では、終わる日の見込みは出さず、いま学べる単元の数を伝える
+  if (ready.available < ready.total) paceText = `教材を作っているところです。いま学べるのは、${ready.total}単元のうち${ready.available}単元です。`;
+  else if (pace.remainingMinutes === 0) paceText = '学習ルートを最後まで進みました。';
   else if (pace.daysLeft !== undefined && pace.daysLeft <= 0) paceText = `残りの学習は${hours(pace.remainingMinutes)}。受験予定日を過ぎています（資料室で変更できます）。`;
   else if (pace.requiredPerDay) paceText = `受験予定日まであと${pace.daysLeft}日。残り${hours(pace.remainingMinutes)}なので、1日${pace.requiredPerDay}分のペースで間に合います。`;
   else if (pace.daysLeft !== undefined) paceText = `受験予定日まであと${pace.daysLeft}日。今のペース（1日${p.settings.minutesPerDay}分）なら${formatJa(pace.finishOn)}ごろに終わります。`;
@@ -112,7 +136,7 @@ export function Home() {
   return (
     <div className="stack stack--lg">
       <div className="hero">
-        <p className="eyebrow">目標: 統計検定{ready.goal}級</p>
+        <p className="eyebrow">目標: {goalTitle(qualification, ready.goal)}</p>
         <div className="meter" role="img" aria-label={`${ready.total}単元のうち${ready.done}単元に合格、そのうち${ready.mastered}単元が定着`}>
           <span className="meter__a" style={{ width: `${(ready.mastered / Math.max(1, ready.total)) * 100}%` }} />
           <span className="meter__b" style={{ width: `${((ready.done - ready.mastered) / Math.max(1, ready.total)) * 100}%` }} />
@@ -168,7 +192,7 @@ export function Home() {
           <p className="stat__label">直近の模試</p>
           <p className="stat__value num">
             {ready.lastMock ? mockPercent(ready.lastMock) : '—'}
-            <small>{ready.lastMock ? `% （基準${bp?.passLine}）` : ' 未受験'}</small>
+            <small>{ready.lastMock ? `% ${bp ? `（${passWording(bp).brief}）` : ''}` : ' 未受験'}</small>
           </p>
         </div>
         <div className="stat">

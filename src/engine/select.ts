@@ -1,7 +1,7 @@
 /**
  * 出題する問題の選び方。どれも「まだ見ていない問題を優先」し、乱数は同順位の並べ替えにだけ使う。
  */
-import type { Grade, MockBlueprint, Question } from '../content/types.ts';
+import type { Grade, MockBlueprint, Question, Unit } from '../content/types.ts';
 import { GEN_PREFIX, makeQuestion, randomSeed, type QuestionGenerator } from '../generators/types.ts';
 import { RULES, isSupportUnit, type Course, type Progress } from './model.ts';
 import type { DateStr } from './dates.ts';
@@ -180,30 +180,45 @@ export interface MockPaper {
   unseenIds: string[];
 }
 
+/** 模試のある分野に出せる単元（その級の範囲で、補習を除く）と、単元ごとの出せる問題 */
+function mockCandidates(course: Course, grade: Grade, domain: string): { unit: Unit; questions: Question[] }[] {
+  return course.curriculum.units
+    .filter((u) => u.domain === domain && u.grade >= grade && !isSupportUnit(course, u))
+    .map((u) => ({ unit: u, questions: (course.content.get(u.id)?.questions ?? []).filter((q) => q.grade >= grade) }));
+}
+
+/**
+ * その模試を組めるか: すべての分野で、配分どおりの数を、その分野の問題（模試専用でなくてもよい）でまかなえるか。
+ * 教材がまだそろっていない資格では false になる。false の模試は、学習者に勧めない・始めさせない。
+ */
+export function mockAvailable(course: Course, blueprint: MockBlueprint): boolean {
+  return Object.entries(blueprint.domains).every(
+    ([domain, need]) => mockCandidates(course, blueprint.grade, domain).reduce((n, c) => n + c.questions.length, 0) >= need,
+  );
+}
+
 /**
  * 模試の問題を組む。分野ごとの出題数は blueprint に従い、
  *  1. 模試専用（exam）で、まだ見ていない問題
  *  2. 模試専用で、見たことがある問題
  *  3. 足りなければ practice
  * の順に埋める。1 つの単元に偏らないよう、単元をまたいで順番に取る。
- * 3級の模試では、各分野の出題の 3 分の 2 以上を 3級の単元から取る（3級の単元がある分野のみ）。
+ * 下の級の範囲を含む模試（統計検定の3級）では、各分野の出題の 3 分の 2 以上を、その級で新しく学ぶ単元から取る
+ * （その級の単元と下の級の単元の両方がある分野のみ）。
+ * 並び順は学習順。blueprint.order が 'domain' のときは、blueprint.domains に書いた分野の順（本試験の出題順）にし、分野の中を学習順にする。
  */
 export function buildMock(course: Course, p: Progress, blueprint: MockBlueprint, rng: Rng): MockPaper {
   const grade: Grade = blueprint.grade;
   const unitOrder = new Map(course.curriculum.units.map((u, i) => [u.id, i]));
-  const chosen: { q: Question; unitId: string }[] = [];
+  const chosen: { q: Question; unitId: string; domainIndex: number }[] = [];
 
-  for (const [domain, need] of Object.entries(blueprint.domains)) {
+  for (const [domainIndex, [domain, need]] of Object.entries(blueprint.domains).entries()) {
     if (!need) continue;
-    const units = course.curriculum.units.filter((u) => u.domain === domain && u.grade >= grade && !isSupportUnit(course, u));
     const rank = (q: Question) => (q.pool === 'exam' ? (seenCount(p, q.id) === 0 ? 0 : 1) : 2 + Math.min(seenCount(p, q.id), 1));
     // 単元ごとに、優先度順の待ち行列を作る
-    const queues = units.map((u) => ({
-      unit: u,
-      queue: shuffle(
-        (course.content.get(u.id)?.questions ?? []).filter((q) => q.grade >= grade),
-        rng,
-      ).sort((a, b) => rank(a) - rank(b)),
+    const queues = mockCandidates(course, grade, domain).map((c) => ({
+      unit: c.unit,
+      queue: shuffle(c.questions, rng).sort((a, b) => rank(a) - rank(b)),
     }));
     const picked: { q: Question; unitId: string }[] = [];
     const drawRound = (pool: typeof queues, limit: number) => {
@@ -224,15 +239,16 @@ export function buildMock(course: Course, p: Progress, blueprint: MockBlueprint,
         }
       }
     };
-    const upper = queues.filter((e) => e.unit.grade === 3);
-    if (grade === 3 && upper.length > 0 && upper.length < queues.length) {
+    const upper = queues.filter((e) => e.unit.grade === grade);
+    if (upper.length > 0 && upper.length < queues.length) {
       drawRound(upper, Math.ceil((need * 2) / 3));
     }
     drawRound(queues, need);
-    chosen.push(...picked);
+    chosen.push(...picked.map((x) => ({ ...x, domainIndex })));
   }
 
-  chosen.sort((a, b) => unitOrder.get(a.unitId)! - unitOrder.get(b.unitId)! || a.q.id.localeCompare(b.q.id));
+  const byDomain = blueprint.order === 'domain';
+  chosen.sort((a, b) => (byDomain ? a.domainIndex - b.domainIndex : 0) || unitOrder.get(a.unitId)! - unitOrder.get(b.unitId)! || a.q.id.localeCompare(b.q.id));
   const questionIds = chosen.map((c) => c.q.id);
   return { questionIds, unseenIds: questionIds.filter((id) => seenCount(p, id) === 0) };
 }

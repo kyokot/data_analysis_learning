@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, diffDays } from '../src/engine/dates.ts';
 import { emptyProgress, RULES, routeUnits, unitProgress, type Course, type Progress } from '../src/engine/model.ts';
-import { computePace, computeReadiness, planToday, pendingRefreshers } from '../src/engine/planner.ts';
+import { computePace, computeReadiness, missingPrerequisites, planToday, pendingRefreshers } from '../src/engine/planner.ts';
 import {
   completeCheck,
   completeConfirm,
@@ -13,10 +13,10 @@ import {
   type Answer,
 } from '../src/engine/progress.ts';
 import { seededRng } from '../src/engine/rng.ts';
-import { buildMock, buildReview, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
+import { buildMock, buildReview, mockAvailable, pickCheckQuestions, pickConfirmQuestions, pickDrillQuestions, reviewQuestionCount } from '../src/engine/select.ts';
 import { exportBackup, importBackup, sanitizeProgress } from '../src/store/storage.ts';
-import { backupFileName, summarizeProgress } from '../src/store/persistence.ts';
-import { fixtureCourse } from './fixture.ts';
+import { backupFileName, recordLine, summarizeProgress } from '../src/store/persistence.ts';
+import { fixtureCourse, oneGradeCourse } from './fixture.ts';
 import { buildCardSession, cardCounts, gradeCard, markCardSeen, startedUnitIds } from '../src/engine/cards.ts';
 import { completeMaintenance } from '../src/engine/progress.ts';
 import { isVariant, lookup, statKey } from '../src/engine/model.ts';
@@ -28,6 +28,10 @@ const rng = () => seededRng(42);
 function start(goal: 4 | 3 = 3): Progress {
   return updateSettings(emptyProgress(D0), { onboarded: true, goal, minutesPerDay: 30 });
 }
+
+/** 統計検定の記録 1 つだけのバックアップを作る・読む（バックアップの形式そのもののテストは tests/storage.test.ts） */
+const backupOf = (p: Progress): string => exportBackup({ toukei: p }, 'toukei');
+const restore = (text: string): Progress | null => importBackup(text)?.records.toukei ?? null;
 
 /** 単元の確認テストを受ける。wrong 問だけ間違える */
 function takeCheck(course: Course, p: Progress, unitId: string, today: string, wrong = 0) {
@@ -279,7 +283,7 @@ describe('バックアップ', () => {
   const course = fixtureCourse();
   it('書き出した内容を読み込むと、同じ進み具合に戻る', () => {
     const p = takeCheck(course, start(3), 'a1', D0, 1).progress;
-    const restored = importBackup(exportBackup(p));
+    const restored = restore(backupOf(p));
     expect(restored).toEqual(p);
   });
   it('ファイル名に日付が入り、復元前の要約が中身と合う', () => {
@@ -288,11 +292,22 @@ describe('バックアップ', () => {
     expect(fresh).toMatchObject({ createdOn: D0, passedUnits: 0, answered: 0, mocks: 0, cardsLearned: 0 });
     expect(fresh.lastStudiedOn).toBeUndefined();
     const p = takeCheck(course, start(3), 'a1', addDays(D0, 2), 1).progress;
-    const s = summarizeProgress(importBackup(exportBackup(p))!);
+    const s = summarizeProgress(restore(backupOf(p))!);
     expect(s.passedUnits).toBe(1);
     expect(s.answered).toBe(Object.values(p.days).reduce((n, d) => n + d.answered, 0));
     expect(s.answered).toBeGreaterThan(0);
     expect(s.lastStudiedOn).toBe(addDays(D0, 2));
+  });
+  it('資格を選ぶ画面の記録のひとこと: 解いた問題の数と、最後の学習日（まだなら始めた日）を書く。合格した単元の数は書かない', () => {
+    // 補習の単元（m1）にも合格した記録: 要約の「合格した単元」は補習も数えるので、学習ルートの単元だけを数える最初の画面とは数が合わない
+    const p = passAll(course, start(3), ['m1', 'a1'], addDays(D0, 2));
+    const s = summarizeProgress(p);
+    expect(s.passedUnits).toBe(2);
+    expect(computeReadiness(course, p).done).toBe(1);
+    expect(recordLine(s)).toBe(`この端末に記録があります（解いた問題 ${s.answered}問・最後の学習日 2026/11/28）。`);
+    expect(recordLine(s)).not.toContain('単元');
+    expect(recordLine({ answered: 120, lastStudiedOn: '2026-12-01', createdOn: '2026-11-01' })).toBe('この端末に記録があります（解いた問題 120問・最後の学習日 2026/12/01）。');
+    expect(recordLine(summarizeProgress(start(3)))).toBe('この端末に記録があります（解いた問題 0問・始めた日 2026/11/26）。');
   });
   it('壊れたデータは受け付けない・一部が壊れていても落ちない', () => {
     expect(importBackup('こんにちは')).toBeNull();
@@ -434,8 +449,184 @@ describe('暗記カード', () => {
   });
   it('バックアップに含まれ、読み込み時に範囲外の値は直す', () => {
     const p = gradeCard(start(), 'a1-c01', true, D0);
-    expect(importBackup(exportBackup(p))!.cards).toEqual(p.cards);
-    const broken = sanitizeProgress({ ...JSON.parse(exportBackup(p)), cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
+    expect(restore(backupOf(p))!.cards).toEqual(p.cards);
+    const broken = sanitizeProgress({ ...JSON.parse(backupOf(p)).records.toukei, cards: { x: { box: 99, due: D0, seen: 1 }, y: { box: 1, due: 'bad' } } });
     expect(broken!.cards).toEqual({ x: { box: RULES.cardIntervals.length, due: D0, seen: 1 } });
+  });
+});
+
+describe('級が 1 つだけの資格', () => {
+  const course = oneGradeCourse();
+  const bp = course.curriculum.mocks[0]!;
+  const begin = (): Progress => updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+
+  it('最初の目標は、渡した級になる（省くと 3級: 統計検定の既定）', () => {
+    expect(emptyProgress(D0, 1).settings.goal).toBe(1);
+    expect(emptyProgress(D0).settings.goal).toBe(3);
+  });
+  it('ルートは補習を除くすべての単元で、途中の腕試しの模試は出ない', () => {
+    expect(routeUnits(course, 1).map((u) => u.id)).toEqual(['g1', 'g2', 'k1']);
+    let p = begin();
+    for (const id of ['g1', 'g2', 'k1']) {
+      const steps = planToday(course, p, D0, rng());
+      expect(steps.some((s) => s.kind === 'mock'), id).toBe(false);
+      expect(steps.find((s) => s.kind === 'unit')).toMatchObject({ unitId: id, phase: 'start' });
+      p = takeCheck(course, p, id, D0).progress;
+    }
+    expect(planToday(course, p, D0, rng())[0]).toEqual({ kind: 'mock', grade: 1, reason: 'first' });
+  });
+  it('模試は、同じ級の単元から偏りなく取る（3 分の 2 の規則は働かない）', () => {
+    const paper = buildMock(course, begin(), bp, rng());
+    const byUnit = (u: string) => paper.questionIds.filter((id) => course.questions.get(id)!.unitId === u).length;
+    expect(paper.questionIds).toHaveLength(6);
+    expect([byUnit('k1'), byUnit('g1'), byUnit('g2')]).toEqual([2, 2, 2]);
+    expect(paper.questionIds.every((id) => course.questions.get(id)!.question.pool === 'exam')).toBe(true);
+  });
+  it("order: 'domain' の模試は、配分に書いた分野の順（本試験の出題順）に並べ、分野の中は学習順にする", () => {
+    const units = (ids: string[]) => ids.map((id) => course.questions.get(id)!.unitId);
+    expect(units(buildMock(course, begin(), bp, rng()).questionIds)).toEqual(['k1', 'k1', 'g1', 'g1', 'g2', 'g2']);
+    // order が無ければ、これまでどおり学習順（カリキュラムの単元の順）
+    const { order: _order, ...plain } = bp;
+    expect(units(buildMock(course, begin(), plain, rng()).questionIds)).toEqual(['g1', 'g1', 'g2', 'g2', 'k1', 'k1']);
+  });
+});
+
+describe('模試を組めるかどうか', () => {
+  it('すべての分野で配分どおりの数をまかなえれば、組める', () => {
+    const two = fixtureCourse();
+    expect(two.curriculum.mocks.map((m) => mockAvailable(two, m))).toEqual([true, true]);
+    const one = oneGradeCourse();
+    expect(mockAvailable(one, one.curriculum.mocks[0]!)).toBe(true);
+  });
+  it('問題の数は、模試専用でない問題も含めて数える（ちょうど足りれば組めて、1 問でも足りなければ組めない）', () => {
+    const course = oneGradeCourse();
+    const bp = course.curriculum.mocks[0]!;
+    // 権利関係の単元 k1 は、練習用 8 問 + 模試専用 3 問 = 11 問
+    const exact = { ...bp, questions: 15, domains: { kenri: 11, gyoho: 4 } };
+    expect(mockAvailable(course, exact)).toBe(true);
+    expect(buildMock(course, emptyProgress(D0, 1), exact, rng()).questionIds).toHaveLength(15);
+    const short = { ...bp, questions: 16, domains: { kenri: 12, gyoho: 4 } };
+    expect(mockAvailable(course, short)).toBe(false);
+    expect(buildMock(course, emptyProgress(D0, 1), short, rng()).questionIds.length).toBeLessThan(16);
+  });
+  it('教材がまだ無い分野があれば、組めない', () => {
+    const course = oneGradeCourse({ missing: ['k1'] });
+    expect(mockAvailable(course, course.curriculum.mocks[0]!)).toBe(false);
+  });
+  it('補習の単元と、範囲外の級の単元の問題は数えない', () => {
+    const course = fixtureCourse();
+    const bp4 = course.curriculum.mocks.find((m) => m.grade === 4)!;
+    // 補習 m1（分野 math）には 6 問あるが、模試には出さない
+    expect(mockAvailable(course, { ...bp4, questions: 7, domains: { ...bp4.domains, math: 1 } })).toBe(false);
+    // 分野 inference の単元は 3級の b2 だけ。4級の模試には出せないが、3級の模試には出せる
+    expect(mockAvailable(course, { ...bp4, questions: 7, domains: { ...bp4.domains, inference: 1 } })).toBe(false);
+    expect(mockAvailable(course, { ...bp4, grade: 3, questions: 7, domains: { ...bp4.domains, inference: 1 } })).toBe(true);
+  });
+  it('組めない模試は、今日の一歩として勧めない', () => {
+    // 総仕上げの模試
+    const one = oneGradeCourse({ missing: ['k1'] });
+    let p = updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+    p = passAll(one, p, ['g1', 'g2'], D0);
+    expect(planToday(one, p, D0, rng()).some((s) => s.kind === 'mock')).toBe(false);
+    // 途中の腕試しの模試（4級の模試を組めなくする）
+    const two = fixtureCourse();
+    const bp4 = two.curriculum.mocks.find((m) => m.grade === 4)!;
+    const done4 = passAll(two, start(3), ['a1', 'a2'], D0);
+    expect(planToday(two, done4, D0, rng())[0]).toEqual({ kind: 'mock', grade: 4, reason: 'milestone' });
+    bp4.domains = { summary: 99 };
+    expect(planToday(two, done4, D0, rng())[0]).toMatchObject({ kind: 'unit', unitId: 'b1' });
+    // 受け直し: 弱点の補強は勧めるが、模試は勧めない
+    const again = fixtureCourse();
+    const bp = again.curriculum.mocks.find((m) => m.grade === 4)!;
+    const all4 = passAll(again, start(4), ['a1', 'a2'], D0);
+    const low = finishMock(again, startMock(all4, 4, buildMock(again, all4, bp, rng()), bp.minutes, 0), 1000, D0).progress;
+    expect(planToday(again, low, D0, rng()).map((s) => s.kind)).toEqual(['weak', 'mock']);
+    bp.domains = { summary: 99 };
+    expect(planToday(again, low, D0, rng()).map((s) => s.kind)).toEqual(['weak']);
+  });
+});
+
+describe('教材がまだ無い単元（作成中の資格）', () => {
+  const begin = (): Progress => updateSettings(emptyProgress(D0, 1), { onboarded: true, minutesPerDay: 30 });
+  /** 模試を受けて、全問正解で終える */
+  const aceMock = (course: Course, p: Progress): Progress => {
+    const bp = course.curriculum.mocks.find((m) => m.grade === p.settings.goal)!;
+    const paper = buildMock(course, p, bp, rng());
+    let q = startMock(p, bp.grade, paper, bp.minutes, 0);
+    paper.questionIds.forEach((id, i) => {
+      q = answerMock(q, i, course.questions.get(id)!.question.answer);
+    });
+    return finishMock(course, q, 1000, D0).progress;
+  };
+
+  it('教材の無い単元へは進ませず、次の、教材のある単元を出す', () => {
+    const course = oneGradeCourse({ missing: ['g2'] });
+    let p = begin();
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'g1', phase: 'start' }]);
+    p = takeCheck(course, p, 'g1', D0).progress;
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'k1', phase: 'start' }]);
+    // 学習中の単元の続きも、これまでどおり出す
+    const retrying = takeCheck(course, p, 'k1', D0, 3).progress;
+    expect(planToday(course, retrying, D0, rng())).toEqual([{ kind: 'unit', unitId: 'k1', phase: 'continue' }]);
+  });
+  it('教材のある単元を終えたら、準備中の単元の数を添えて休みにする（総仕上げの模試・受験の目安へは進めない）', () => {
+    const course = oneGradeCourse({ missing: ['g2'] });
+    const p = passAll(course, begin(), ['g1', 'k1'], D0);
+    // 模試そのものは組めるが、ルートの途中なので勧めない
+    expect(mockAvailable(course, course.curriculum.mocks[0]!)).toBe(true);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    // 模試を自分で受けて安全圏に届いても、「受験の目安に届いた」とは言わない
+    const aced = aceMock(course, p);
+    expect(planToday(course, aced, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    expect(computeReadiness(course, aced)).toMatchObject({ total: 3, available: 2, done: 2, lastMockPercent: 100, ready: false });
+    // 復習があれば、復習が先
+    const steps = planToday(course, p, addDays(D0, 1), rng());
+    expect(steps.map((s) => s.kind)).toEqual(['review', 'rest']);
+    expect(steps[1]).toEqual({ kind: 'rest', unready: 1 });
+  });
+  it('教材が 1 つも無ければ、最初から準備中になる', () => {
+    const course = oneGradeCourse({ missing: ['g1', 'g2', 'k1'] });
+    expect(planToday(course, begin(), D0, rng())).toEqual([{ kind: 'rest', unready: 3 }]);
+    expect(computeReadiness(course, begin())).toMatchObject({ total: 3, available: 0, done: 0, ready: false });
+  });
+  it('教材がそろっていれば、準備中にはしない（今日の分を終えたときの休みには、数が付かない）', () => {
+    const course = oneGradeCourse();
+    const p = passAll(course, begin(), ['g1', 'g2', 'k1'], D0);
+    expect(computeReadiness(course, p)).toMatchObject({ total: 3, available: 3, done: 3 });
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'mock', grade: 1, reason: 'first' }]);
+    // 模試を組めないときは、やることが無いので休み
+    course.curriculum.mocks[0]!.domains = { kenri: 99 };
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest' }]);
+  });
+  it('前提の単元は、まだ合格していないものだけを案内する。教材の無い単元は、終えようがないので案内しない', () => {
+    const full = fixtureCourse();
+    // a2・b1 は a1 を、b2 は b1 を前提にしている
+    expect(missingPrerequisites(full, start(), full.units.get('a1')!)).toEqual([]);
+    expect(missingPrerequisites(full, start(), full.units.get('a2')!).map((u) => u.id)).toEqual(['a1']);
+    expect(missingPrerequisites(full, start(), full.units.get('b2')!).map((u) => u.id)).toEqual(['b1']);
+    expect(missingPrerequisites(full, passAll(full, start(), ['a1'], D0), full.units.get('a2')!)).toEqual([]);
+
+    // a1 の教材がまだ無いコース: a1 を先に終えるようには案内しない（教材のある b1 は、これまでどおり案内する）
+    const course = fixtureCourse({ missing: ['a1'] });
+    expect(course.content.has('a1')).toBe(false);
+    expect(missingPrerequisites(course, start(), course.units.get('a2')!)).toEqual([]);
+    expect(missingPrerequisites(course, start(), course.units.get('b1')!)).toEqual([]);
+    expect(missingPrerequisites(course, start(), course.units.get('b2')!).map((u) => u.id)).toEqual(['b1']);
+    // 級が 1 つだけの資格でも同じ
+    const one = oneGradeCourse({ missing: ['g1'] });
+    expect(missingPrerequisites(one, { ...start(), settings: { ...start().settings, goal: 1 } }, one.units.get('g2')!)).toEqual([]);
+    expect(missingPrerequisites(oneGradeCourse(), { ...start(), settings: { ...start().settings, goal: 1 } }, one.units.get('g2')!).map((u) => u.id)).toEqual(['g1']);
+  });
+  it('下の級に教材の無い単元が残っているうちは、その級の腕試しの模試を勧めず、教材のある単元を先へ進む', () => {
+    const course = fixtureCourse({ missing: ['a2'] });
+    const bp4 = course.curriculum.mocks.find((m) => m.grade === 4)!;
+    // 4級の模試は、a1 の問題だけで組めるようにしておく（組めるのに勧めないことを確かめる）
+    bp4.domains = { summary: 6 };
+    expect(mockAvailable(course, bp4)).toBe(true);
+    let p = passAll(course, start(3), ['a1'], D0);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'unit', unitId: 'b1', phase: 'start' }]);
+    p = passAll(course, p, ['b1', 'b2'], D0);
+    expect(planToday(course, p, D0, rng())).toEqual([{ kind: 'rest', unready: 1 }]);
+    expect(computeReadiness(course, p)).toMatchObject({ total: 4, available: 3, done: 3, ready: false });
   });
 });

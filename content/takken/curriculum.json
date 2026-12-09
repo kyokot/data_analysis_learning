@@ -1,0 +1,807 @@
+{
+  "domains": [
+    {
+      "id": "kenri",
+      "title": "権利関係"
+    },
+    {
+      "id": "seigen",
+      "title": "法令上の制限"
+    },
+    {
+      "id": "zei",
+      "title": "税・価格"
+    },
+    {
+      "id": "gyoho",
+      "title": "宅建業法"
+    },
+    {
+      "id": "menjo",
+      "title": "免除科目"
+    }
+  ],
+  "stages": [
+    {
+      "id": "gyoho",
+      "title": "宅建業法",
+      "description": "宅地建物取引業法と、その関係法令。50問のうち20問が出る、配点のいちばん大きい分野です。覚えたことが点になりやすいので、最初に学びます。",
+      "grade": 1
+    },
+    {
+      "id": "kenri",
+      "title": "権利関係",
+      "description": "民法を中心に、借地借家法・区分所有法・不動産登記法。50問のうち14問が出ます。",
+      "grade": 1
+    },
+    {
+      "id": "seigen",
+      "title": "法令上の制限",
+      "description": "都市計画法・建築基準法など、土地や建物の使い方を制限する法令。50問のうち8問が出ます。",
+      "grade": 1
+    },
+    {
+      "id": "zei",
+      "title": "税・価格",
+      "description": "不動産にかかわる税と、価格の評定（地価公示法・不動産鑑定評価基準）。50問のうち3問が出ます。",
+      "grade": 1
+    },
+    {
+      "id": "menjo",
+      "title": "免除科目",
+      "description": "住宅金融支援機構・景品表示法・土地・建物・統計。50問のうち5問が出ます。登録講習を修了した人は、この5問が免除されます。",
+      "grade": 1
+    }
+  ],
+  "units": [
+    {
+      "id": "gyoho-teigi",
+      "stageId": "gyoho",
+      "title": "宅建業とは",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "「宅地」「建物」「取引」「業」の意味を押さえ、免許が要る場合と要らない場合を見分けられる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-license",
+      "stageId": "gyoho",
+      "title": "免許",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "知事免許と大臣免許の区別、有効期間と更新、変更や廃業等の届出について、誰が・どこへ・いつまでに手続きするかを答えられる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-kekkaku",
+      "stageId": "gyoho",
+      "title": "免許の欠格事由",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [
+        "gyoho-license"
+      ],
+      "goals": [
+        "免許を受けられないのはどんな場合かを、事例に当てはめて判断できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-takkenshi",
+      "stageId": "gyoho",
+      "title": "宅地建物取引士",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "宅建士の登録から宅建士証の交付までの流れと、変更の登録・登録の移転、宅建士にしかできない事務を説明できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-jimusho",
+      "stageId": "gyoho",
+      "title": "事務所と案内所",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "専任の宅建士の数、標識、帳簿、従業者名簿、従業者証明書、案内所等の届出について、どの場所に何が要るかを整理して答えられる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-hoshokin",
+      "stageId": "gyoho",
+      "title": "営業保証金",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "営業保証金の供託・還付・不足額の供託・取戻しを、手続きの流れに沿って説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-kyokai",
+      "stageId": "gyoho",
+      "title": "保証協会",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [
+        "gyoho-hoshokin"
+      ],
+      "goals": [
+        "弁済業務保証金分担金と還付充当金のしくみ、社員の地位を失ったときの扱いを、営業保証金と比べて説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-kokoku",
+      "stageId": "gyoho",
+      "title": "広告と業務上の規制",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "広告の規制、広告開始・契約締結の時期の制限、取引態様の明示、守秘義務、取引時確認など、業務上の決まりに反するかどうかを事例で判断できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-baikai",
+      "stageId": "gyoho",
+      "title": "媒介契約",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "一般・専任・専属専任の媒介契約の違い（有効期間・報告義務・指定流通機構への登録）と、媒介契約の書面に書く事項を答えられる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-jusetsu",
+      "stageId": "gyoho",
+      "title": "重要事項の説明（35条）",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [
+        "gyoho-takkenshi"
+      ],
+      "goals": [
+        "重要事項の説明を、誰が・誰に・いつ行うかと、売買・貸借・区分所有建物それぞれの説明事項を答えられる"
+      ],
+      "minutes": 60,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-37jo",
+      "stageId": "gyoho",
+      "title": "37条書面",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [
+        "gyoho-jusetsu"
+      ],
+      "goals": [
+        "37条書面に必ず書く事項と、定めがあるときだけ書く事項を区別し、35条書面との違いを説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-urinushi1",
+      "stageId": "gyoho",
+      "title": "自ら売主の制限①",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "宅建業者が自ら売主になるときの、クーリング・オフ、手付の額の制限、損害賠償額の予定等の制限を、事例に当てはめて判断できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-urinushi2",
+      "stageId": "gyoho",
+      "title": "自ら売主の制限②",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [
+        "gyoho-urinushi1"
+      ],
+      "goals": [
+        "宅建業者が自ら売主になるときの、手付金等の保全、他人物売買の制限、契約不適合責任の特約の制限、割賦販売の決まりを、事例に当てはめて判断できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-hoshu",
+      "stageId": "gyoho",
+      "title": "報酬額の制限",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "売買・交換・貸借の媒介と代理で受け取れる報酬の上限を、特例も含めて計算できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-kantoku",
+      "stageId": "gyoho",
+      "title": "監督処分と罰則",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "指示・業務停止・免許取消しと、宅建士への処分、罰則について、誰が・誰に・どんなときに行うかを答えられる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "gyoho-kashitanpo",
+      "stageId": "gyoho",
+      "title": "住宅瑕疵担保履行法",
+      "grade": 1,
+      "domain": "gyoho",
+      "prerequisites": [],
+      "goals": [
+        "資力確保の義務（保証金の供託・保険）と、届出・説明の決まりについて、誰が・いつ・何をするかを答えられる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条7号「宅地建物取引業法及び同法の関係法令に関すること」"
+    },
+    {
+      "id": "kenri-noryoku",
+      "stageId": "kenri",
+      "title": "制限行為能力者",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "制限行為能力者の類型ごとに、その人がした契約がどう扱われるかと、相手方を保護するしくみを説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-ishihyoji",
+      "stageId": "kenri",
+      "title": "意思表示",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "詐欺・強迫・錯誤・虚偽表示などがあった契約の扱いと、第三者との関係を、事例で判断できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-agency",
+      "stageId": "kenri",
+      "title": "代理",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "代理が成り立つ条件を押さえ、無権代理・表見代理の事例で、本人・代理人・相手方の関係を判断できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-jiko",
+      "stageId": "kenri",
+      "title": "時効",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "取得時効と消滅時効が成り立つ条件と、時効の完成猶予・更新を、事例に当てはめて判断できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-bukken",
+      "stageId": "kenri",
+      "title": "物権変動と対抗要件",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "不動産の権利を第三者に主張するのに登記が要る場面と要らない場面を、事例で見分けられる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-kyoyu",
+      "stageId": "kenri",
+      "title": "共有と相隣関係",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "共有物の使用・変更・管理・分割の決まりと、隣り合う土地の所有者どうしの関係を説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-teito",
+      "stageId": "kenri",
+      "title": "抵当権",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [
+        "kenri-bukken"
+      ],
+      "goals": [
+        "抵当権の効力が及ぶ範囲と順位、抵当権が実行されたときの土地・建物の利用者との関係を、事例で判断できる"
+      ],
+      "minutes": 55,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-furiko",
+      "stageId": "kenri",
+      "title": "債務不履行・解除・手付",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "契約が守られなかったときの損害賠償と解除、手付による解除を、事例に当てはめて判断できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-baibai",
+      "stageId": "kenri",
+      "title": "売買と契約不適合責任",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [
+        "kenri-furiko"
+      ],
+      "goals": [
+        "引き渡された物が契約の内容に合わないときに、買主が売主に求められることと、その期間の制限を答えられる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-hosho",
+      "stageId": "kenri",
+      "title": "保証と連帯債務",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "保証・連帯保証・連帯債務の違いを、債権者との関係と、当事者どうしの関係に分けて説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-saiken",
+      "stageId": "kenri",
+      "title": "債権譲渡・弁済・相殺",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "債権譲渡・弁済・相殺のしくみを押さえ、誰が誰に何を主張できるかを事例で判断できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-chintai",
+      "stageId": "kenri",
+      "title": "賃貸借（民法）",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "貸主と借主の権利・義務、賃借権の譲渡と転貸、敷金の扱いを、民法の決まりに沿って説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-ukeoi",
+      "stageId": "kenri",
+      "title": "請負と委任",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "請負と委任の違いと、それぞれの当事者の権利・義務を説明できる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-fuho",
+      "stageId": "kenri",
+      "title": "不法行為",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "不法行為による損害賠償の基本と、使用者責任・工作物責任などの特別な責任を、事例で判断できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-sozoku",
+      "stageId": "kenri",
+      "title": "相続",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "相続人と相続分を求め、遺言・遺留分・相続の承認と放棄の決まりを、事例に当てはめられる"
+      ],
+      "minutes": 55,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-shakuchi",
+      "stageId": "kenri",
+      "title": "借地（借地借家法）",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [
+        "kenri-chintai"
+      ],
+      "goals": [
+        "借地権の存続期間・更新・対抗要件などについて、借地借家法が民法の賃貸借の決まりをどう変えているかを説明できる"
+      ],
+      "minutes": 55,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-shakuya",
+      "stageId": "kenri",
+      "title": "借家（借地借家法）",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [
+        "kenri-chintai"
+      ],
+      "goals": [
+        "建物の賃貸借の更新・解約・対抗要件と、定期建物賃貸借について、借地借家法の決まりを説明できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-kubun",
+      "stageId": "kenri",
+      "title": "区分所有法",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [],
+      "goals": [
+        "専有部分と共用部分、敷地利用権、管理者、規約、集会の決議の決まりを整理して答えられる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "kenri-toki",
+      "stageId": "kenri",
+      "title": "不動産登記法",
+      "grade": 1,
+      "domain": "kenri",
+      "prerequisites": [
+        "kenri-bukken"
+      ],
+      "goals": [
+        "登記記録のしくみと、登記を申請する手続きの基本を説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条2号「土地及び建物についての権利及び権利の変動に関する法令に関すること」"
+    },
+    {
+      "id": "seigen-toshi",
+      "stageId": "seigen",
+      "title": "都市計画法①（区域区分・用途地域）",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "都市計画区域、区域区分、用途地域など、都市計画で定める内容の全体像を説明できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-kaihatsu",
+      "stageId": "seigen",
+      "title": "都市計画法②（開発許可）",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [
+        "seigen-toshi"
+      ],
+      "goals": [
+        "開発許可が要る場合と要らない場合を見分け、許可の手続きと、建築の制限を説明できる"
+      ],
+      "minutes": 50,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-kenchiku1",
+      "stageId": "seigen",
+      "title": "建築基準法①（建築確認・単体規定）",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "建築確認が要る場合と手続きの流れ、建物ごとの安全・衛生にかかわる規定を説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-kenchiku2",
+      "stageId": "seigen",
+      "title": "建築基準法②（道路・用途・建蔽率・容積率）",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [
+        "seigen-toshi"
+      ],
+      "goals": [
+        "道路との関係、用途制限、建蔽率・容積率、高さの制限、防火地域の決まりを、敷地の条件に当てはめて判断できる"
+      ],
+      "minutes": 60,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-morido",
+      "stageId": "seigen",
+      "title": "盛土規制法",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "規制区域の中で、許可や届出が要る工事を見分けられる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-kukaku",
+      "stageId": "seigen",
+      "title": "土地区画整理法",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "土地区画整理事業の流れ（施行者・仮換地・換地処分）と、事業の間にかかる制限を説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-nochi",
+      "stageId": "seigen",
+      "title": "農地法",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "農地の権利の移動や転用に、どの許可が要るか、要らないのはどんな場合かを判断できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "seigen-kokudo",
+      "stageId": "seigen",
+      "title": "国土利用計画法とその他の法令",
+      "grade": 1,
+      "domain": "seigen",
+      "prerequisites": [],
+      "goals": [
+        "土地の取引に届出が要る場合と手続きを判断でき、その他の法令は、誰の許可が要るかを整理して答えられる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条3号「土地及び建物についての法令上の制限に関すること」"
+    },
+    {
+      "id": "zei-shutoku",
+      "stageId": "zei",
+      "title": "不動産取得税",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "不動産取得税が誰に・どんなときにかかるかと、税額の求め方、特例の使いどころを説明できる"
+      ],
+      "minutes": 35,
+      "official": "規則第8条4号「宅地及び建物についての税に関する法令に関すること」"
+    },
+    {
+      "id": "zei-kotei",
+      "stageId": "zei",
+      "title": "固定資産税",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "固定資産税が誰に・何を基準にかかるかと、税額の求め方、特例の使いどころを説明できる"
+      ],
+      "minutes": 35,
+      "official": "規則第8条4号「宅地及び建物についての税に関する法令に関すること」"
+    },
+    {
+      "id": "zei-joto",
+      "stageId": "zei",
+      "title": "所得税（譲渡所得と特例）",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "不動産を売ったときの譲渡所得の求め方と、主な特例の使い分けを説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条4号「宅地及び建物についての税に関する法令に関すること」"
+    },
+    {
+      "id": "zei-inshi",
+      "stageId": "zei",
+      "title": "印紙税・登録免許税",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "印紙税がかかる文書と税額の決まり方、登録免許税の税率と軽減措置の使いどころを説明できる"
+      ],
+      "minutes": 40,
+      "official": "規則第8条4号「宅地及び建物についての税に関する法令に関すること」"
+    },
+    {
+      "id": "zei-zoyo",
+      "stageId": "zei",
+      "title": "贈与税（住宅取得等資金の特例）",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "住宅を取得するための資金の贈与を受けたときに使える特例と、使うための条件を説明できる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条4号「宅地及び建物についての税に関する法令に関すること」"
+    },
+    {
+      "id": "zei-kakaku",
+      "stageId": "zei",
+      "title": "地価公示法と不動産鑑定評価基準",
+      "grade": 1,
+      "domain": "zei",
+      "prerequisites": [],
+      "goals": [
+        "地価公示のしくみと、不動産の鑑定評価で使う手法の考え方を説明できる"
+      ],
+      "minutes": 45,
+      "official": "規則第8条6号「宅地及び建物の価格の評定に関すること」"
+    },
+    {
+      "id": "menjo-kiko",
+      "stageId": "menjo",
+      "title": "住宅金融支援機構",
+      "grade": 1,
+      "domain": "menjo",
+      "prerequisites": [],
+      "goals": [
+        "住宅金融支援機構の業務の内容と、その対象を説明できる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条5号「宅地及び建物の需給に関する法令及び実務に関すること」"
+    },
+    {
+      "id": "menjo-hyoji",
+      "stageId": "menjo",
+      "title": "景品表示法（不動産の表示に関する公正競争規約）",
+      "grade": 1,
+      "domain": "menjo",
+      "prerequisites": [],
+      "goals": [
+        "不動産の広告の表示が、公正競争規約に反するかどうかを事例で判断できる"
+      ],
+      "minutes": 35,
+      "official": "規則第8条5号「宅地及び建物の需給に関する法令及び実務に関すること」"
+    },
+    {
+      "id": "menjo-tochi",
+      "stageId": "menjo",
+      "title": "土地",
+      "grade": 1,
+      "domain": "menjo",
+      "prerequisites": [],
+      "goals": [
+        "地形や地盤の特徴から、宅地としての適否と災害の危険を判断できる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条1号「土地の形質、地積、地目及び種別並びに建物の形質、構造及び種別に関すること」"
+    },
+    {
+      "id": "menjo-tatemono",
+      "stageId": "menjo",
+      "title": "建物",
+      "grade": 1,
+      "domain": "menjo",
+      "prerequisites": [],
+      "goals": [
+        "建物の構造と材料の特徴を説明できる"
+      ],
+      "minutes": 30,
+      "official": "規則第8条1号「土地の形質、地積、地目及び種別並びに建物の形質、構造及び種別に関すること」"
+    },
+    {
+      "id": "menjo-tokei",
+      "stageId": "menjo",
+      "title": "統計",
+      "grade": 1,
+      "domain": "menjo",
+      "prerequisites": [],
+      "goals": [
+        "不動産にかかわる統計の、学び方と数値の見方を押さえる（最新の数値は、試験の年の春に載せます）"
+      ],
+      "minutes": 25,
+      "official": "規則第8条5号「宅地及び建物の需給に関する法令及び実務に関すること」"
+    }
+  ],
+  "mocks": [
+    {
+      "grade": 1,
+      "label": "宅建試験",
+      "questions": 50,
+      "minutes": 120,
+      "passLine": 70,
+      "safeLine": 76,
+      "passRange": {
+        "min": 33,
+        "max": 38
+      },
+      "passNote": "合格基準は年ごとに決まります（過去10年は50問中33〜38点）。",
+      "order": "domain",
+      "domains": {
+        "kenri": 14,
+        "seigen": 8,
+        "zei": 3,
+        "gyoho": 20,
+        "menjo": 5
+      }
+    }
+  ]
+}

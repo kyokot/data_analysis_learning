@@ -1,11 +1,12 @@
 /** 資料室: 教材リスト・受験ガイド・設定とバックアップ・このサイトについて・図表ギャラリー */
 import { useEffect, useRef, useState } from 'react';
-import { APP_NAME, REPO_URL } from '../config.ts';
-import { blindVerified, course, examGuide } from '../content/index.ts';
-import type { Grade, Provider } from '../content/types.ts';
+import { flushSync } from 'react-dom';
+import { REPO_URL } from '../config.ts';
+import { blindVerified, course, examGuide, qualification, scope } from '../content/index.ts';
+import type { Provider, QualificationId } from '../content/types.ts';
 import { isValidDateStr, toDateStr } from '../engine/dates.ts';
-import { emptyProgress, type Progress } from '../engine/model.ts';
 import { updateSettings } from '../engine/progress.ts';
+import { QUALIFICATIONS } from '../qualifications.ts';
 import {
   backupFileName,
   isEmbedded,
@@ -18,16 +19,18 @@ import {
   readFileText,
   requestPersist,
   saveBackupFile,
-  summarizeProgress,
+  summarizeRestore,
   useCanInstall,
 } from '../store/persistence.ts';
-import { exportBackup, importBackup } from '../store/storage.ts';
-import { isPersisted, replaceProgress, update, useProgress } from '../store/store.ts';
+import { canSwitchQualification, continueFromBackup, qualificationAfterRestore } from '../store/session.ts';
+import { type BackupFile, type BackupRecords, exportBackup, importBackup } from '../store/storage.ts';
+import { isPersisted, markBackedUp, recordOf, resetActiveRecord, restoreRecords, startedRecords, update, useActiveQualification, useProgress } from '../store/store.ts';
 import { typeLabel } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { Rich } from '../ui/RichText.tsx';
 import { Ext, Link, navigate } from '../ui/router.tsx';
+import { goalFieldName, hasGoalChoice, lawAsOfText, ymdJa } from '../ui/wording.ts';
 
 const KIND: Record<Provider['kind'], string> = {
   official: '公式',
@@ -46,6 +49,7 @@ export function LibraryPage() {
   const kinds = Object.keys(KIND) as Provider['kind'][];
   const used = new Set(course.resources.links.map((l) => l.providerId));
   const general = course.resources.links.filter((l) => l.unitIds.length === 0);
+  const canSwitch = canSwitchQualification();
   return (
     <div className="stack stack--lg">
       <div className="stack">
@@ -57,21 +61,33 @@ export function LibraryPage() {
           <li>
             <div className="step-list__body">
               <Link to={{ name: 'guide' }}>受験ガイド</Link>
-              <p className="small muted">試験の形式・申込先・当日の持ち物・公式問題集</p>
+              <p className="small muted">{examGuide.summary}</p>
             </div>
           </li>
-          <li>
-            <div className="step-list__body">
-              <Link to={{ name: 'scope' }}>出題範囲との対応</Link>
-              <p className="small muted">公式の出題範囲表の用語ごとに、学ぶ単元と練習できる問題の数</p>
-            </div>
-          </li>
+          {scope ? (
+            <li>
+              <div className="step-list__body">
+                <Link to={{ name: 'scope' }}>出題範囲との対応</Link>
+                <p className="small muted">公式の出題範囲表の用語ごとに、学ぶ単元と練習できる問題の数</p>
+              </div>
+            </li>
+          ) : null}
           <li>
             <div className="step-list__body">
               <Link to={{ name: 'data' }}>設定とバックアップ</Link>
-              <p className="small muted">目標の級・1日の学習時間・受験予定日・進み具合の書き出し</p>
+              <p className="small muted">
+                {hasGoalChoice(qualification) ? `${goalFieldName(qualification)}・` : ''}1日の学習時間・受験予定日・進み具合の書き出し
+              </p>
             </div>
           </li>
+          {canSwitch ? (
+            <li>
+              <div className="step-list__body">
+                <Link to={{ name: 'switch' }}>資格を切り替える</Link>
+                <p className="small muted">いまは「{qualification.name}」を学んでいます。切り替えても、どの資格の記録も消えません。</p>
+              </div>
+            </li>
+          ) : null}
           <li>
             <div className="step-list__body">
               <Link to={{ name: 'about' }}>このサイトについて</Link>
@@ -140,6 +156,7 @@ export function LibraryPage() {
 }
 
 export function GuidePage() {
+  const tips = qualification.texts.guideTips;
   return (
     <div className="stack stack--lg">
       <div className="stack">
@@ -151,28 +168,16 @@ export function GuidePage() {
           {examGuide.checkedOn}時点。{examGuide.basis}
         </p>
       </div>
-      {examGuide.grades.map((g) => (
-        <section className="card stack" key={g.grade}>
-          <h2 className="section-title">統計検定{g.grade}級</h2>
+      {examGuide.exams.map((exam) => (
+        <section className="card stack" key={exam.title}>
+          <h2 className="section-title">{exam.title}</h2>
           <div className="table-wrap">
             <table className="data-table">
               <tbody>
-                {(
-                  [
-                    ['レベル', g.level],
-                    ['形式', g.format],
-                    ['問題数', g.questions],
-                    ['試験時間', g.minutes],
-                    ['合格基準', g.passLine],
-                    ['受験料', g.fee],
-                    ['持ち物', g.tools],
-                    ...(g.result ? ([['結果', g.result]] as const) : []),
-                    ...(g.scope ? ([['出題範囲', g.scope]] as const) : []),
-                  ] as const
-                ).map(([k, v]) => (
-                  <tr key={k}>
-                    <th scope="row">{k}</th>
-                    <td className="is-text">{v}</td>
+                {exam.rows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    <td className="is-text">{row.value}</td>
                   </tr>
                 ))}
               </tbody>
@@ -180,50 +185,48 @@ export function GuidePage() {
           </div>
         </section>
       ))}
-      <section className="card stack">
-        <h2 className="section-title">当日までにやっておくこと</h2>
-        <ul className="bullets">
-          <li><span>本番で使う電卓を決め、模試や練習で同じ電卓を使う（平方根キーの位置に慣れておく）。</span></li>
-          <li><span>30問を60分で解くので、1問あたり平均2分。図表の読み取りは速く、計算は確実に。迷う問題は印を付けて後回しにする。</span></li>
-          <li><span>CBT方式では、パソコンの画面で問題を読み、選択肢をクリックして答える。このサイトの模試で、画面上で図表を読む感覚に慣れておく。</span></li>
-          <li><span>3級では標準正規分布表などの統計数値表が配られる。表の読み方（何の確率が載っている表か、対称性の使い方）を「正規分布」の単元で練習しておく。</span></li>
-          <li><span>出題範囲の全体は、資料室の「出題範囲との対応」で、公式の出題範囲表の用語ごとに確かめられる。</span></li>
-          <li><span>申込は試験会場ごとに行う。受験の流れ・本人確認書類・持ち込めるものは、下の公式ページで必ず確かめる。</span></li>
-        </ul>
-      </section>
-      <section className="card stack">
-        <h2 className="section-title">公式ページ</h2>
-        <ul className="stack">
-          {examGuide.links.map((l) => (
-            <li key={l.url}>
-              <Ext href={l.url}>{l.title} ↗</Ext>
-              {l.note ? <span className="small muted">（{l.note}）</span> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="card stack">
-        <h2 className="section-title">買うなら、この本</h2>
-        <p className="small muted">無料教材とこのサイトだけでも学習は進められますが、本試験との難しさ・形式のずれを確かめるには公式の問題集がいちばん確実です。当サイトは書籍の販売で報酬を受け取っていません。</p>
-        <ul className="stack">
-          {examGuide.books.map((b) => (
-            <li key={b.title} className="stack" style={{ gap: 2 }}>
-              <p style={{ fontWeight: 700 }}>{b.title}</p>
-              <p className="small muted">
-                {b.publisher}・{b.price}
-              </p>
-              <p className="small">{b.note}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {tips.length > 0 ? (
+        <section className="card stack">
+          <h2 className="section-title">当日までにやっておくこと</h2>
+          <ul className="bullets">
+            {tips.map((tip, i) => (
+              <li key={i}><span>{tip}</span></li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {examGuide.links.length > 0 ? (
+        <section className="card stack">
+          <h2 className="section-title">公式ページ</h2>
+          <ul className="stack">
+            {examGuide.links.map((l) => (
+              <li key={l.url}>
+                <Ext href={l.url}>{l.title} ↗</Ext>
+                {l.note ? <span className="small muted">（{l.note}）</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {examGuide.books.length > 0 ? (
+        <section className="card stack">
+          <h2 className="section-title">買うなら、この本</h2>
+          {examGuide.booksNote ? <p className="small muted">{examGuide.booksNote}</p> : null}
+          <ul className="stack">
+            {examGuide.books.map((b) => (
+              <li key={b.title} className="stack" style={{ gap: 2 }}>
+                <p style={{ fontWeight: 700 }}>{b.title}</p>
+                <p className="small muted">
+                  {b.publisher}・{b.price}
+                </p>
+                <p className="small">{b.note}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
-}
-
-function ymdJa(s: string): string {
-  const [y, m, d] = s.split('-').map(Number);
-  return `${y}年${m}月${d}日`;
 }
 
 const SUMMARY_ROWS: [string, (s: ProgressSummary) => string][] = [
@@ -235,11 +238,12 @@ const SUMMARY_ROWS: [string, (s: ProgressSummary) => string][] = [
   ['覚えたカード', (s) => `${s.cardsLearned}枚`],
 ];
 
-/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる */
-function SummaryTable({ next, current }: { next: ProgressSummary; current?: ProgressSummary }) {
+/** 置き換える前に、読み込む記録（と、いまの記録）を並べて見せる。caption には、どの資格の記録かを書く（1 つだけのときは省く） */
+function SummaryTable({ next, current, caption }: { next: ProgressSummary; current?: ProgressSummary; caption?: string }) {
   return (
     <div className="table-wrap">
       <table className="data-table data-table--compare">
+        {caption ? <caption>{caption}</caption> : null}
         <thead>
           <tr>
             <td />
@@ -370,25 +374,54 @@ function DeviceStorage({ onboarded }: { onboarded: boolean }) {
 
 type At = 'file' | 'copy' | 'text';
 
+/** その記録の集まりに入っている資格 */
+const idsOf = (records: BackupRecords) => Object.keys(records) as QualificationId[];
+
+/**
+ * 設定とバックアップ。資格を選ぶ前（開いている資格が無いとき）にも、バックアップから始めるために開ける。
+ * そのときは教材が無いので、ここでは教材（course など）を読まないこと。
+ */
 export function DataPage() {
   const p = useProgress();
+  const active = useActiveQualification();
   const today = useToday();
-  const onboarded = p.settings.onboarded;
+  const onboarded = active !== null && p.settings.onboarded;
   const [text, setText] = useState('');
   const [message, setMessage] = useState<{ text: string; at: At } | null>(null);
   const [asking, setAsking] = useState<'reset' | null>(null);
-  const [pending, setPending] = useState<{ next: Progress; from: string } | null>(null);
+  const [pending, setPending] = useState<{ file: BackupFile; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  /** 増やすと、このページを描き直す（文字列の欄を、いまこの端末にある記録で作り直すため） */
+  const [, setRedraw] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const restoreBtnRef = useRef<HTMLButtonElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
-  const backup = exportBackup(p);
+  // この端末にある記録を（ほかの資格のものも）、1 つのバックアップにまとめる。
+  // ここで作るのは、画面に見せる分（入る資格の名前と、文字列の欄）。保存・コピーするときは、その時点の記録で作り直す（makeBackup）
+  const records = onboarded ? startedRecords() : {};
+  const backup = active && onboarded ? exportBackup(records, active.id) : '';
   const fileName = backupFileName(today);
+  /** バックアップに入る資格の名前 */
+  const storedNames = QUALIFICATIONS.filter((q) => records[q.id]).map((q) => `「${q.name}」`);
+  // 資格が 1 つだけのときは、これまでどおりの文にする。ほかにも資格があるときだけ、どの資格の話かを書き添える
+  const canSwitch = canSwitchQualification();
+  const several = storedNames.length > 1 || canSwitch;
 
   const say = (t: string, at: At) => setMessage({ text: t, at });
   const statusAt = (at: At) => <Status text={message?.at === at ? message.text : null} />;
-  const markBackedUp = () => update((prev) => ({ ...prev, lastBackupOn: today }));
+
+  /**
+   * バックアップを、いまこの端末にある記録から作る（保存・コピーの操作をした時点で呼ぶ）。
+   * このページを描いたときの記録で作ると、そのあと別のタブで学習した分が入らない。
+   * ids は、このバックアップに入れた記録の資格（バックアップした日は、この資格の記録にだけ付ける）。
+   */
+  const makeBackup = () => {
+    const now = active && onboarded ? startedRecords() : {};
+    return { text: active ? exportBackup(now, active.id) : '', ids: idsOf(now) };
+  };
+  /** 文字列の欄を、いまこの端末にある記録で作り直す（すぐに描き直すので、続けて欄の文字列を選択できる） */
+  const redrawOut = () => flushSync(() => setRedraw((n) => n + 1));
 
   // 読み込んだら確認の枠を画面に出し、フォーカスを移す（スマホではタブバーの下に隠れることがあるため）。
   // 「置き換える」ではなく枠に移すので、Enter の押し間違いで置き換わることはない。
@@ -401,12 +434,13 @@ export function DataPage() {
 
   const saveFile = async () => {
     setMessage(null);
-    const r = await saveBackupFile(backup, fileName);
+    const made = makeBackup();
+    const r = await saveBackupFile(made.text, fileName);
     if (r === 'downloaded') {
-      markBackedUp();
+      markBackedUp(today, made.ids);
       say(`「${fileName}」を保存しました（ふつうは「ダウンロード」フォルダに入ります）。`, 'file');
     } else if (r === 'shared') {
-      markBackedUp();
+      markBackedUp(today, made.ids);
       say(`「${fileName}」を書き出しました。保存した場所を覚えておいてください。`, 'file');
     } else if (r === 'cancelled') {
       say('保存をやめました。', 'file');
@@ -416,11 +450,14 @@ export function DataPage() {
   };
 
   const copy = async () => {
+    const made = makeBackup();
     try {
-      await navigator.clipboard.writeText(backup);
+      await navigator.clipboard.writeText(made.text);
       setCopied(true);
-      markBackedUp();
+      markBackedUp(today, made.ids);
     } catch {
+      // 手動でコピーしてもらう文字列も、いまの記録で作り直してから選択する
+      redrawOut();
       (document.getElementById('backup-out') as HTMLTextAreaElement | null)?.select();
       setCopied(false);
       say('自動でコピーできませんでした。選択された文字列を手動でコピーしてください。', 'copy');
@@ -430,8 +467,8 @@ export function DataPage() {
   /** 読み込んだ内容を確かめて、置き換えるかどうかを聞く */
   const offer = (raw: string, from: string) => {
     const at: At = from === 'text' ? 'text' : 'file';
-    const next = importBackup(raw);
-    if (!next) {
+    const file = importBackup(raw);
+    if (!file) {
       setPending(null);
       say(
         from === 'text'
@@ -442,7 +479,7 @@ export function DataPage() {
       return;
     }
     setMessage(null);
-    setPending({ next, from });
+    setPending({ file, from });
   };
 
   const pickFile = async (file: File | undefined) => {
@@ -458,18 +495,44 @@ export function DataPage() {
   /** 確認の枠を閉じる前に、フォーカスを始めた場所へ戻す */
   const backToStart = (from: string) => (from === 'text' ? textRef.current : restoreBtnRef.current)?.focus();
 
+  /** 復元する記録の要約（資格ごと）。plain は、開いている資格の記録 1 つだけを読み込む、これまでどおりの場合 */
+  const rows = pending ? summarizeRestore(pending.file.records, recordOf) : [];
+  const plain = rows.length === 1 && rows[0]!.id === active?.id;
+  const replacing = rows.some((r) => r.current);
+  /**
+   * 最初の設定の前・資格を選ぶ前に復元するとき、読み込んだ記録で続きを始められるか。
+   * 始められないのは、公開前の資格の記録だけのファイルを、その資格を選べない端末で読み込むとき（記録は保存するが、開けない）。
+   */
+  const starting = !onboarded && pending !== null && qualificationAfterRestore(pending.file) !== null;
+  const names = (list: { name: string }[]) => list.map((r) => `「${r.name}」`).join('と');
+
   const doImport = () => {
     if (!pending) return;
-    const { next, from } = pending;
-    replaceProgress({ ...next, lastBackupOn: today });
+    const { file, from } = pending;
+    // 読み込んだ記録のうち、この端末で開ける資格のものが 1 つも無い（公開前の資格の記録だけのファイル）
+    const nothingToOpen = qualificationAfterRestore(file) === null;
+    // バックアップに入っていた資格の記録だけを置き換える。ほかの資格の記録には触れない
+    const unsaved = restoreRecords(file.records, today);
     setPending(null);
     if (from === 'text') setText('');
-    if (!onboarded) {
-      navigate({ name: 'home' });
+    if (starting) {
+      // 最初の設定の前・資格を選ぶ前: 復元した記録で続きを始める
+      void continueFromBackup(file);
       return;
     }
     backToStart(from);
-    say('バックアップから復元しました。', from === 'text' ? 'text' : 'file');
+    const lost = rows.filter((r) => r.id !== active?.id && unsaved.includes(r.id));
+    say(
+      lost.length > 0
+        ? `${names(lost)}の記録は、この端末に保存できませんでした（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。`
+        : nothingToOpen
+          ? // 公開前の資格の記録だけだった: 記録は保存したが、その資格へは切り替えず、このページにとどまる
+            `${from === 'text' ? '貼り付けた記録' : 'このファイルの記録'}は、この端末に保存しました。ただし、まだ公開していない資格の記録なので、いまは開けません。`
+          : plain
+            ? 'バックアップから復元しました。'
+            : `${names(rows)}の記録を、バックアップから復元しました。`,
+      from === 'text' ? 'text' : 'file',
+    );
   };
 
   const cancel = () => {
@@ -481,13 +544,24 @@ export function DataPage() {
   const confirmBox = pending ? (
     <div className="notice notice--warn stack" id="restore-confirm" ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="restore-confirm-title">
       <p id="restore-confirm-title">
-        <strong>{onboarded ? `いまの進み具合を、${source}の内容で置き換えます。` : `${source}の記録で続きを始めます。`}</strong>
+        <strong>
+          {plain && replacing
+            ? `いまの進み具合を、${source}の内容で置き換えます。`
+            : !replacing && starting
+              ? `${source}の記録で続きを始めます。`
+              : replacing
+                ? `${source}の内容で、次の資格の記録を置き換えます。`
+                : `${source}から、次の資格の記録を読み込みます。`}
+        </strong>
       </p>
-      {onboarded ? <p>いまの記録は消えます。残しておきたいときは、先に「ファイルに保存」してください。</p> : null}
-      <SummaryTable next={summarizeProgress(pending.next)} current={onboarded ? summarizeProgress(p) : undefined} />
+      {replacing ? <p>いまの記録は消えます。{onboarded ? '残しておきたいときは、先に「ファイルに保存」してください。' : ''}</p> : null}
+      {rows.map((r) => (
+        <SummaryTable key={r.id} next={r.next} current={r.current} caption={plain ? undefined : r.name} />
+      ))}
+      {onboarded && active && !rows.some((r) => r.id === active.id) ? <p>いま開いている「{active.name}」の記録は変わりません。</p> : null}
       <div className="row">
         <button type="button" className="btn btn--primary" onClick={doImport}>
-          {onboarded ? '置き換える' : 'この記録で始める'}
+          {replacing ? '置き換える' : starting ? 'この記録で始める' : '読み込む'}
         </button>
         <button type="button" className="btn" onClick={cancel}>
           やめる
@@ -512,6 +586,7 @@ export function DataPage() {
             ? 'ブラウザのデータを消したり、機種変更したりすると、進み具合は失われます。ときどきファイルに書き出して、「ファイル」アプリやクラウドのフォルダ、自分宛てのメールなどに残しておけば、いつでも元に戻せます。別の端末やブラウザへの引っ越しにも使えます。'
             : '前の端末やブラウザの「設定とバックアップ」で保存したファイル（michishirube-backup-….json）を選んでください。中身を確かめてから始めます。'}
         </p>
+        {storedNames.length > 1 ? <p className="small muted">この端末にある{storedNames.join('と')}の記録を、1つのファイルにまとめて保存します。</p> : null}
         {onboarded ? (
           <div className="row">
             <button type="button" className="btn btn--primary" onClick={() => void saveFile()}>
@@ -532,14 +607,34 @@ export function DataPage() {
         {pending && pending.from !== 'text' ? confirmBox : null}
         {statusAt('file')}
 
-        <details>
+        <details
+          onToggle={(e) => {
+            // 開いたときに、文字列の欄を、いまこの端末にある記録で作り直す
+            if (e.currentTarget.open) setRedraw((n) => n + 1);
+          }}
+        >
           <summary>{onboarded ? '文字列でコピー・貼り付けする（ファイルが使えないとき）' : '文字列を貼り付けて始める（ファイルが使えないとき）'}</summary>
           <div className="stack">
             {onboarded ? (
               <>
                 <div className="field">
                   <label htmlFor="backup-out">この端末の進み具合（バックアップ用の文字列）</label>
-                  <textarea className="input" id="backup-out" readOnly value={backup} onFocus={(e) => e.currentTarget.select()} onCopy={markBackedUp} />
+                  <textarea
+                    className="input"
+                    id="backup-out"
+                    readOnly
+                    value={backup}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      redrawOut();
+                      el.select();
+                    }}
+                    onCopy={() => {
+                      // 日付の記録は、ブラウザがコピーを済ませてから。先に記録すると、文字列が描き直されて選択が外れ、何もコピーされない
+                      const ids = idsOf(records);
+                      window.setTimeout(() => markBackedUp(today, ids), 0);
+                    }}
+                  />
                 </div>
                 <button type="button" className="btn" onClick={() => void copy()}>
                   {copied ? 'コピーしました' : 'バックアップをコピー'}
@@ -563,22 +658,37 @@ export function DataPage() {
         </details>
       </section>
 
+      {onboarded && active && canSwitch ? (
+        <section className="card stack" aria-labelledby="qual">
+          <h2 className="section-title" id="qual">
+            学ぶ資格
+          </h2>
+          <p>いまは「{active.name}」を学んでいます。</p>
+          <p className="small muted">切り替えても、どの資格の記録も消えません。記録は資格ごとに、この端末に残ります。</p>
+          <Link to={{ name: 'switch' }} className="btn">
+            資格を切り替える
+          </Link>
+        </section>
+      ) : null}
+
       {onboarded ? (
       <section className="card stack" aria-labelledby="set">
         <h2 className="section-title" id="set">
           学習の設定
         </h2>
+        {active && hasGoalChoice(active) ? (
         <div className="field">
-          <span className="label">目標の級</span>
-          <div className="segmented" role="radiogroup" aria-label="目標の級">
-            {([4, 3] as Grade[]).map((g) => (
-              <label key={g}>
-                <input type="radio" name="goal" id={`set-goal-${g}`} checked={p.settings.goal === g} onChange={() => update((prev) => updateSettings(prev, { goal: g }))} />
-                <span>{g}級まで</span>
+          <span className="label">{goalFieldName(active)}</span>
+          <div className="segmented" role="radiogroup" aria-label={goalFieldName(active)}>
+            {active.goals.map((g) => (
+              <label key={g.grade}>
+                <input type="radio" name="goal" id={`set-goal-${g.grade}`} checked={p.settings.goal === g.grade} onChange={() => update((prev) => updateSettings(prev, { goal: g.grade }))} />
+                <span>{g.label}まで</span>
               </label>
             ))}
           </div>
         </div>
+        ) : null}
         <div className="field">
           <span className="label">1日の学習時間</span>
           <div className="segmented" role="radiogroup" aria-label="1日の学習時間">
@@ -612,13 +722,19 @@ export function DataPage() {
         </h2>
         {asking === 'reset' ? (
           <div className="notice notice--warn stack">
-            <p>すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。消す前に「ファイルに保存」しておけば、あとで戻せます。</p>
+            <p>
+              {several && active
+                ? `「${active.name}」の進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）をすべて消します。ほかの資格の記録は消えません。`
+                : 'すべての進み具合（合格した単元・模試の結果・復習の予定・暗記カードの記録）を消します。'}
+              消す前に「ファイルに保存」しておけば、あとで戻せます。
+            </p>
             <div className="row">
               <button
                 type="button"
                 className="btn btn--danger"
                 onClick={() => {
-                  replaceProgress(emptyProgress(toDateStr(new Date())));
+                  // 開いている資格の記録だけを消す
+                  resetActiveRecord(toDateStr(new Date()));
                   setAsking(null);
                   navigate({ name: 'home' });
                 }}
@@ -645,6 +761,8 @@ export function AboutPage() {
   const units = course.content.size;
   const questions = course.questions.size;
   const verified = [...course.content.keys()].filter((id) => blindVerified[id]).length;
+  const texts = qualification.texts;
+  const lawAsOf = lawAsOfText(qualification);
   return (
     <div className="stack stack--lg">
       <div className="stack">
@@ -656,13 +774,13 @@ export function AboutPage() {
       <section className="card stack">
         <h2 className="section-title">非公式の学習支援サイトです</h2>
         <p>
-          {APP_NAME}は、個人が作成した非公式の学習支援サイトです。「統計検定」は一般財団法人統計質保証推進協会の登録商標です。当サイトは同協会・日本統計学会・試験の運営会社とは関係がなく、公認・推薦も受けていません。試験の内容・日程・料金は、必ず公式サイトで確認してください。
+          {qualification.appName}は、個人が作成した非公式の学習支援サイトです。{qualification.disclaimer}
         </p>
       </section>
       <section className="card stack">
         <h2 className="section-title">何をするサイトか</h2>
         <ul className="bullets">
-          <li><span>公式の出題範囲表をもとに、学ぶ内容を小さな単元に分け、学ぶ順番を決めています。</span></li>
+          <li><span>{texts.curriculumBasis}、学ぶ内容を小さな単元に分け、学ぶ順番を決めています。</span></li>
           <li><span>各単元で、無料で読める外部教材を1本選び、読みどころを添えて案内します。教材の本文は転載せず、リンクで案内するだけです。</span></li>
           <li><span>読んだかどうかではなく、確認テストに合格したかどうかで先へ進みます。翌日以降の「定着チェック」に通って、はじめて定着とみなします。</span></li>
           <li><span>間違えた問題は1日後・3日後・7日後に出し直します。模試は、練習では出さない専用の問題から出します。</span></li>
@@ -671,12 +789,36 @@ export function AboutPage() {
       <section className="card stack">
         <h2 className="section-title">問題と要点について</h2>
         <p>
-          現在 <b className="num">{units}</b> 単元・<b className="num">{questions}</b> 問を収録しています。このほか、計算問題は <b className="num">{course.generators.size}</b> 種類の「類題」を、数値を変えて何問でも作れます（正答はプログラムで計算し、誤答はよくある取り違えから作ります。模試には使いません）。問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは架空です）。
+          {units === 0 ? (
+            // 教材がまだ 1 単元も無い資格（作っている途中）
+            <>この資格の教材は、いま作っているところです。問題と要点は、まだ収録していません。</>
+          ) : (
+            <>
+              現在 <b className="num">{units}</b> 単元・<b className="num">{questions}</b> 問を収録しています。
+            </>
+          )}
+          {course.generators.size > 0 ? (
+            <>
+              このほか、計算問題は <b className="num">{course.generators.size}</b> 種類の「類題」を、数値を変えて何問でも作れます（正答はプログラムで計算し、誤答はよくある取り違えから作ります。模試には使いません）。
+            </>
+          ) : null}
+          問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは架空です）。
         </p>
         <p>
-          作成にはAIを使い、数値が絡む問題は作成時にプログラムで再計算しています。正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、統計の専門家による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら公式テキストで確かめ、各問題の「誤りを報告」から知らせてください。
+          作成にはAIを使い、{texts.makingNote}
+          {units > 0 ? (
+            <>
+              正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。
+            </>
+          ) : null}
+          ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、{texts.reviewer}による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら{texts.reference}で確かめ、各問題の「誤りを報告」から知らせてください。
         </p>
-        <p className="small muted">定義の統一: 分散・標準偏差は n で割る定義、四分位数は高校数学Iの方式を使っています。外部教材の中には定義が異なるものがあります。</p>
+        {lawAsOf ? <p className="small muted">{lawAsOf}</p> : null}
+        {texts.aboutNotes.map((note, i) => (
+          <p className="small muted" key={i}>
+            {note}
+          </p>
+        ))}
       </section>
       <section className="card stack">
         <h2 className="section-title">データの扱い</h2>

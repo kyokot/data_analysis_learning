@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from './config.ts';
-import { course } from './content/index.ts';
+import { course, qualification } from './content/index.ts';
 import { buildReview, reviewQuestionCount } from './engine/select.ts';
 import { clearAway } from './engine/progress.ts';
 import { Home } from './pages/Home.tsx';
@@ -11,8 +11,10 @@ import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
 import { ScopePage } from './pages/ScopePage.tsx';
 import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
+import { ChooserPage } from './pages/ChooserPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
+import { canSwitchQualification, useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
 import { rng } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
@@ -33,7 +35,7 @@ const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] =
   { key: 'cards', label: 'カード', to: { name: 'cards' }, match: ['cards', 'flash'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
-  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope'] },
+  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope', 'switch'] },
 ];
 
 /** 問題を解いている間は、ナビを隠して集中できるようにする */
@@ -77,6 +79,8 @@ function Page({ route }: { route: Route }) {
       return <CardsHub unitId={route.id} />;
     case 'flash':
       return <FlashRun />;
+    case 'switch':
+      return <ChooserPage />;
   }
 }
 
@@ -140,7 +144,78 @@ function AwaySheet({ route }: { route: Route }) {
   );
 }
 
-export function App() {
+function BrandMark() {
+  return (
+    <svg className="brand__mark" viewBox="0 0 26 26" aria-hidden="true">
+      <path d="M12 2v22" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <path d="M12 4h9l3 3.5-3 3.5h-9z" fill="var(--accent)" />
+      <path d="M12 13H5l-3 3 3 3h7z" fill="var(--ink-3)" />
+    </svg>
+  );
+}
+
+/** 教材が入る前の画面（資格を選ぶ・読み込み中・読み込めなかったとき）の枠。教材を読まない */
+function Frame({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`shell${className ? ` ${className}` : ''}`}>
+      <header className="topbar">
+        <div className="topbar__inner">
+          <span className="brand">
+            <BrandMark />
+            {APP_NAME}
+            <span className="brand__sub">非公式</span>
+          </span>
+        </div>
+      </header>
+      <main className="main">{children}</main>
+    </div>
+  );
+}
+
+/** 教材を読み込めなかったとき（通信が切れている、サイトが新しくなって古いファイルが消えた、など） */
+function LoadError() {
+  return (
+    <Frame>
+      <section className="card stack" role="alert">
+        <h1 className="page-title">教材を読み込めませんでした</h1>
+        <p>通信の状態を確かめてから、もう一度読み込んでください。サイトが新しくなった直後にも、この画面が出ることがあります。</p>
+        <p className="small muted">これまでの記録は、この端末に残っています。</p>
+        <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
+          再読み込み
+        </button>
+      </section>
+    </Frame>
+  );
+}
+
+/**
+ * アプリの入口。資格の教材が入ってから、画面全体（App）を描く。
+ * 資格が変わったら key で作り直し、前の資格の教材から作った状態を残さない。
+ * まだ資格を選んでいないとき（none）は、資格を選ぶ画面を出す。「バックアップから続きを始める」も開ける
+ * （どちらも教材を読まないページ。選べる資格が 1 つだけのうちは、none にならない）。
+ */
+export function Root() {
+  const session = useSession();
+  const route = useRoute();
+  // ブラウザのタブに出す名前: 資格を開いている間は、その資格の名前（例: 統計みちしるべ）
+  const title = session.status === 'ready' ? qualification.appName : APP_NAME;
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+  if (session.status === 'ready') return <App key={session.id} />;
+  if (session.status === 'error') return <LoadError />;
+  if (session.status === 'none') return <Frame>{route.name === 'data' ? <DataPage /> : <ChooserPage />}</Frame>;
+  // 読み込みはふつう一瞬で終わるので、しばらくは何も出さない（長引いたときだけ案内を出す）
+  return (
+    <Frame className="shell--wait">
+      <p className="muted" role="status">
+        教材を読み込んでいます…
+      </p>
+    </Frame>
+  );
+}
+
+function App() {
   const route = useRoute();
   const p = useProgress();
   const today = useToday();
@@ -153,21 +228,24 @@ export function App() {
   }, [route.name, 'id' in route ? route.id : '']);
 
   // 最初の設定の前でも開けるページ（「設定とバックアップ」は、別の端末のバックアップから始める人のため）
-  const infoPage = ['about', 'guide', 'figures', 'scope', 'data'].includes(route.name);
+  const infoPage = ['about', 'guide', 'figures', 'scope', 'data', 'switch'].includes(route.name);
+  // 資格の切り替えは、選べる資格が 2 つ以上あるときだけ出す
+  const canSwitch = canSwitchQualification();
 
   return (
     <div className={`shell${focus ? ' shell--focus' : ''}`}>
       <header className="topbar">
         <div className="topbar__inner">
           <Link to={{ name: 'home' }} className="brand">
-            <svg className="brand__mark" viewBox="0 0 26 26" aria-hidden="true">
-              <path d="M12 2v22" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" fill="none" />
-              <path d="M12 4h9l3 3.5-3 3.5h-9z" fill="var(--accent)" />
-              <path d="M12 13H5l-3 3 3 3h7z" fill="var(--ink-3)" />
-            </svg>
-            {APP_NAME}
+            <BrandMark />
+            {qualification.appName}
             <span className="brand__sub">非公式</span>
           </Link>
+          {canSwitch && !focus ? (
+            <Link to={{ name: 'switch' }} className="brand-switch" aria-label="資格を切り替える" title="資格を切り替える" aria-current={route.name === 'switch' ? 'page' : undefined}>
+              切り替え
+            </Link>
+          ) : null}
           {onboarded && !focus ? (
             <nav className="topnav" aria-label="メインメニュー">
               {NAV.map((n) => (
@@ -189,7 +267,7 @@ export function App() {
 
       <footer className="footer">
         <p>
-          {APP_NAME}は非公式の学習支援サイトです。「統計検定」は一般財団法人統計質保証推進協会の登録商標で、当サイトは同協会とは関係がありません。問題はオリジナルで、合格を保証するものではありません。
+          {qualification.appName}は非公式の学習支援サイトです。{qualification.texts.trademark}問題はオリジナルで、合格を保証するものではありません。
           <Link to={{ name: 'about' }}>このサイトについて</Link>
         </p>
       </footer>

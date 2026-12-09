@@ -7,8 +7,11 @@
  * 「サイトのデータ」として一緒に消えるので、消えにくさは変わらないため。
  */
 import { useSyncExternalStore } from 'react';
+import type { QualificationId } from '../content/types.ts';
 import type { DateStr } from '../engine/dates.ts';
 import type { Progress } from '../engine/model.ts';
+import { QUALIFICATIONS } from '../qualifications.ts';
+import type { BackupRecords } from './storage.ts';
 
 export type PersistState = 'persisted' | 'best-effort' | 'unsupported';
 
@@ -167,6 +170,38 @@ export function summarizeProgress(p: Progress): ProgressSummary {
     mocks: p.mocks.length,
     cardsLearned: Object.values(p.cards).filter((c) => c.box >= 1).length,
   };
+}
+
+/**
+ * 資格を選ぶ画面に出す、その資格の記録のひとこと。
+ * 合格した単元の数は書かない（ここでは教材を読まないので、学習ルートの単元だけを数えられず、最初の画面の数と食い違うため）。
+ */
+export function recordLine(s: Pick<ProgressSummary, 'answered' | 'lastStudiedOn' | 'createdOn'>): string {
+  const last = s.lastStudiedOn ? `最後の学習日 ${s.lastStudiedOn.replaceAll('-', '/')}` : `始めた日 ${s.createdOn.replaceAll('-', '/')}`;
+  return `この端末に記録があります（解いた問題 ${s.answered}問・${last}）。`;
+}
+
+export interface RestoreSummary {
+  id: QualificationId;
+  /** 資格の名前 */
+  name: string;
+  /** 読み込む記録 */
+  next: ProgressSummary;
+  /** この端末にいまある記録（学習を始めたものだけ。無ければ undefined） */
+  current?: ProgressSummary;
+}
+
+/**
+ * 復元する前に見せる、資格ごとの要約。バックアップに入っていた資格だけを、資格の一覧の順に並べる。
+ * currentOf は、その資格の、この端末にいまある記録を返す（store.ts の recordOf）。
+ */
+export function summarizeRestore(records: BackupRecords, currentOf: (id: QualificationId) => Progress | null): RestoreSummary[] {
+  return QUALIFICATIONS.flatMap((q) => {
+    const next = records[q.id];
+    if (!next) return [];
+    const current = currentOf(q.id);
+    return [{ id: q.id, name: q.name, next: summarizeProgress(next), ...(current?.settings.onboarded ? { current: summarizeProgress(current) } : {}) }];
+  });
 }
 
 // ---------- ホーム画面に追加（インストール） ----------

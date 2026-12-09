@@ -1,6 +1,10 @@
-/** サイト全体の設定 */
-export const APP_NAME = '統計みちしるべ';
-export const APP_TAGLINE = '統計検定4級・3級をめざす人の、非公式の独学ナビ';
+/**
+ * サイト全体の設定。
+ * APP_NAME は、資格を選ぶ前の画面に出すサイトの名前。資格を開いている間は、その資格の appName
+ * （content/<資格>/qualification.json。例: 統計みちしるべ）を出す。
+ */
+export const APP_NAME = 'みちしるべ';
+export const APP_TAGLINE = '資格の独学ナビ';
 /** 誤りの報告先（GitHub の Issue） */
 export const REPO_URL = 'https://github.com/kyokot/data_analysis_learning';
 

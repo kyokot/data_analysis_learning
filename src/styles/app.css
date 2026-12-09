@@ -194,6 +194,18 @@ a {
   display: flex;
   flex-direction: column;
 }
+/* 教材の読み込み待ち。ふつうは一瞬で終わるので、はじめの 0.6 秒は何も出さない */
+.shell--wait {
+  animation: wait-reveal 0s linear 0.6s both;
+}
+@keyframes wait-reveal {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
 .topbar {
   position: sticky;
   top: env(safe-area-inset-top, 0px);
@@ -242,6 +254,24 @@ body::before {
   border-radius: 4px;
   padding: 0 5px;
   line-height: 1.6;
+}
+/* 資格を切り替える（選べる資格が 2 つ以上あるときだけ、サイト名の横に出す） */
+.brand-switch {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.brand-switch[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-text);
 }
 .topnav {
   display: none;
@@ -1114,6 +1144,14 @@ textarea.input {
   gap: 8px;
   font-size: 0.875rem;
 }
+/* 根拠（法令名＋条など）。選択肢の一言・解説・暗記カードの裏に、小さく添える */
+.basis {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
 .sticky-actions {
   position: sticky;
   bottom: 0;
@@ -1238,6 +1276,12 @@ textarea.input {
 .data-table--compare th,
 .data-table--compare td {
   padding: 6px 8px;
+}
+/* どの資格の記録かを示す見出し（復元の確認で、記録が 2 つ以上あるとき） */
+.data-table caption {
+  text-align: left;
+  font-weight: 700;
+  padding-bottom: 4px;
 }
 .data-table td.is-text {
   text-align: left;

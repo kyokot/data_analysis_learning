@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { course } from '../content/index.ts';
+import { course, qualification } from '../content/index.ts';
 import type { Grade } from '../content/types.ts';
 import { formatJa } from '../engine/dates.ts';
 import { blueprintFor, computeReadiness, mockPercent } from '../engine/planner.ts';
@@ -7,6 +7,7 @@ import { addExternalScore, removeExternalScore } from '../engine/progress.ts';
 import { update, useProgress } from '../store/store.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link } from '../ui/router.tsx';
+import { goalLabel, goalTitle, hasGoalChoice, passWording, ratioJa } from '../ui/wording.ts';
 
 function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return (
@@ -27,7 +28,12 @@ export function ProgressPage() {
   const today = useToday();
   const r = useMemo(() => computeReadiness(course, p), [p]);
   const bp = blueprintFor(course, r.goal);
-  const [label, setLabel] = useState('公式問題集');
+  /** 合格基準の言い方（合格点が年ごとに決まる試験では、その補足も付く） */
+  const pass = bp ? passWording(bp) : undefined;
+  const texts = qualification.texts;
+  /** 初見の問題で取りたい正答率（模試の安全圏と同じ） */
+  const safeLine = bp?.safeLine ?? 80;
+  const [label, setLabel] = useState(texts.externalLabel);
   const [percent, setPercent] = useState('');
   const [date, setDate] = useState(today);
   const [grade, setGrade] = useState<Grade>(r.goal);
@@ -42,14 +48,19 @@ export function ProgressPage() {
     <div className="stack stack--lg">
       <div className="stack">
         <h1 className="page-title">進み具合</h1>
-        <p className="muted small">目標: 統計検定{r.goal}級。受験してよいかどうかを、解けた事実だけで判断します。</p>
+        <p className="muted small">目標: {goalTitle(qualification, r.goal)}。受験してよいかどうかを、解けた事実だけで判断します。</p>
       </div>
 
       <section className="card stack" aria-labelledby="ready">
         <h2 className="section-title" id="ready">
           受験の目安
         </h2>
-        {r.ready ? <p className="notice notice--accent">目安に届いています。公式問題集で最終確認をして、受験を申し込みましょう。</p> : null}
+        {r.ready ? <p className="notice notice--accent">目安に届いています。{texts.externalLabel}で最終確認をして、受験を申し込みましょう。</p> : null}
+        {r.available < r.total ? (
+          <p className="notice">
+            この資格の教材は作成中です。いま学べるのは、{r.total}単元のうち <b className="num">{r.available}</b> 単元です。残りの単元ができるまで、受験の目安は判定できません。
+          </p>
+        ) : null}
         <ul className="step-list">
           <Check ok={r.total > 0 && r.done === r.total}>
             <p>全単元の確認テストに合格する</p>
@@ -64,13 +75,16 @@ export function ProgressPage() {
             </p>
           </Check>
           <Check ok={r.lastMockPercent !== undefined && !!bp && r.lastMockPercent >= bp.safeLine}>
-            <p>模試で{bp?.safeLine ?? 80}%以上を取る（合格基準は{bp?.passLine}点）</p>
+            <p>{pass ? pass.target : `模試で${safeLine}%以上を取る`}</p>
+            {pass?.note ? <p className="small muted">{pass.note}</p> : null}
             <p className="small muted num">
               {r.lastMockPercent !== undefined ? `直近 ${r.lastMockPercent}%${r.lastMockUnseenPercent !== undefined ? `（初見の問題では ${r.lastMockUnseenPercent}%）` : ''}` : 'まだ受けていません'}
             </p>
           </Check>
-          <Check ok={bestExternal >= 80}>
-            <p>公式問題集など、初見の問題でも8割を取る（おすすめ）</p>
+          <Check ok={bestExternal >= safeLine}>
+            <p>
+              {texts.externalLabel}など、初見の問題でも{ratioJa(safeLine)}を取る（おすすめ）
+            </p>
             <p className="small muted num">{bestExternal >= 0 ? `記録した最高 ${bestExternal}%` : '下の欄で自己採点を記録できます'}</p>
           </Check>
         </ul>
@@ -114,7 +128,7 @@ export function ProgressPage() {
               <li key={m.id}>
                 <div className="step-list__body">
                   <Link to={{ name: 'result', id: m.id }}>
-                    {formatJa(m.date)}・{m.grade}級
+                    {formatJa(m.date)}・{goalLabel(qualification, m.grade)}
                   </Link>
                   <p className="small muted num">
                     {m.correct}/{m.questionIds.length}問・初見 {m.unseen}問中 {m.unseenCorrect}問正解
@@ -129,9 +143,9 @@ export function ProgressPage() {
 
       <section className="card stack" aria-labelledby="ext">
         <h2 className="section-title" id="ext">
-          外部の模試・公式問題集の記録
+          外部の模試・{texts.externalLabel}の記録
         </h2>
-        <p className="small muted">このサイトの問題を解き切ったあとの実力は、公式問題集や外部の模試で測ります。自己採点の結果を残しておきましょう。</p>
+        <p className="small muted">このサイトの問題を解き切ったあとの実力は、{texts.externalLabel}や外部の模試で測ります。自己採点の結果を残しておきましょう。</p>
         {p.external.length > 0 ? (
           <ul className="step-list">
             {[...p.external].reverse().map((e) => (
@@ -139,7 +153,8 @@ export function ProgressPage() {
                 <div className="step-list__body">
                   <p>{e.label}</p>
                   <p className="small muted">
-                    {formatJa(e.date)}・{e.grade}級
+                    {formatJa(e.date)}
+                    {hasGoalChoice(qualification) ? `・${goalLabel(qualification, e.grade)}` : ''}
                   </p>
                 </div>
                 <span className="chip num">{e.percent}%</span>
@@ -168,13 +183,18 @@ export function ProgressPage() {
               <label htmlFor="ext-percent">正答率（%）</label>
               <input className="input" id="ext-percent" type="number" inputMode="numeric" min={0} max={100} value={percent} onChange={(e) => setPercent(e.target.value)} />
             </div>
-            <div className="field" style={{ flex: '1 1 100px' }}>
-              <label htmlFor="ext-grade">級</label>
-              <select className="input" id="ext-grade" value={grade} onChange={(e) => setGrade(Number(e.target.value) === 4 ? 4 : 3)}>
-                <option value={4}>4級</option>
-                <option value={3}>3級</option>
-              </select>
-            </div>
+            {hasGoalChoice(qualification) ? (
+              <div className="field" style={{ flex: '1 1 100px' }}>
+                <label htmlFor="ext-grade">{texts.gradeWord ?? '目標'}</label>
+                <select className="input" id="ext-grade" value={grade} onChange={(e) => setGrade(Number(e.target.value))}>
+                  {qualification.goals.map((g) => (
+                    <option key={g.grade} value={g.grade}>
+                      {g.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
             <div className="field" style={{ flex: '1 1 150px' }}>
               <label htmlFor="ext-date">日付</label>
               <input className="input" id="ext-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />

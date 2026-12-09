@@ -12,7 +12,7 @@ export interface Course {
   curriculum: Curriculum;
   units: Map<string, Unit>;
   content: Map<string, UnitContent>;
-  /** 固定の問題（content/units の問題）。類題は含まない */
+  /** 固定の問題（content/<資格>/units の問題）。類題は含まない */
   questions: Map<string, { question: Question; unitId: string }>;
   resources: ResourceCatalog;
   /** 類題ジェネレーター（id → ジェネレーター） */
@@ -65,6 +65,11 @@ export function buildCourse(
 
 const variantCache = new Map<string, { question: Question; unitId: string } | null>();
 
+/** 作った類題の控えを捨てる。控えは問題 id だけで引くので、教材（資格）を切り替えるときに呼ぶ */
+export function clearVariantCache(): void {
+  variantCache.clear();
+}
+
 /** 問題 id から問題を引く。類題（gen:…~seed）は種から作り直す。見つからなければ undefined */
 export function lookup(course: Course, id: string): { question: Question; unitId: string } | undefined {
   const fixed = course.questions.get(id);
@@ -100,14 +105,15 @@ export function statKey(id: string): string {
   return v ? `${GEN_PREFIX}${v.genId}` : id;
 }
 
-/** 補習（数学）の単元かどうか */
+/** 補習の単元（support: true のステージの単元。統計検定では数学の学び直し）かどうか */
 export function isSupportUnit(course: Course, unit: Unit): boolean {
   return course.curriculum.stages.find((s) => s.id === unit.stageId)?.support === true;
 }
 
 /**
  * 目標の級に対する学習ルート（補習を除く、学習順の単元）。
- * 3級が目標なら 4級の範囲 → 3級の範囲の順にすべて。
+ * 上の級の範囲は下の級の範囲を含むので、統計検定で 3級が目標なら 4級の範囲 → 3級の範囲の順にすべて。
+ * 級が 1 つだけの資格では、補習を除くすべての単元。
  */
 export function routeUnits(course: Course, goal: Grade): Unit[] {
   return course.curriculum.units.filter((u) => !isSupportUnit(course, u) && u.grade >= goal);
@@ -224,11 +230,12 @@ export interface Progress {
   lastBackupOn?: DateStr;
 }
 
-export function emptyProgress(today: DateStr): Progress {
+/** まっさらな進み具合。goal には、その資格の最初の目標（qualification.json の defaultGoal）を渡す */
+export function emptyProgress(today: DateStr, goal: Grade = 3): Progress {
   return {
     version: 1,
     createdOn: today,
-    settings: { onboarded: false, goal: 3, minutesPerDay: 40 },
+    settings: { onboarded: false, goal, minutesPerDay: 40 },
     units: {},
     questions: {},
     mocks: [],

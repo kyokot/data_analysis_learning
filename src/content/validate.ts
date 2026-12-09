@@ -1,13 +1,13 @@
 /**
  * コンテンツの検証。スキーマ（形）に加えて、参照の整合・数式の構文・図表の数値・
  * 問題構成の偏りなど、機械的に確かめられることをすべて確かめる。
- * 内容（統計的な正しさ）はここでは保証できない。content/AUTHORING.md の検証手順を参照。
+ * 内容の正しさはここでは保証できない。content/AUTHORING.md の検証手順を参照。
  */
 import katex from 'katex';
 import type { z } from 'zod';
 import { extractMath, RichTextError } from './richtext.ts';
-import { cardDeckSchema, curriculumSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
-import type { CardDeck, Curriculum, Figure, ResourceCatalog, SingleFigure, UnitContent } from './types.ts';
+import { cardDeckSchema, curriculumSchema, examGuideSchema, qualificationSchema, resourceCatalogSchema, unitContentSchema } from './schema.ts';
+import type { CardDeck, ContentRules, Curriculum, Figure, QualificationGoal, QualificationManifest, ResourceCatalog, SingleFigure, Unit, UnitContent } from './types.ts';
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -15,15 +15,40 @@ export interface Issue {
   message: string;
 }
 
-/** 1 単元あたりに必要な問題数 */
-export const QUESTION_RULES = {
-  /** 通常の単元: 確認テスト・復習用 */
+/**
+ * 1 単元あたりに必要な問題数・カードの枚数の既定値。
+ * 資格ごとに変えるときは qualification.json の rules に書く
+ * （統計検定は、4級の単元だけ模試専用を 5 問にしている。模試 1 回分を初見でまかなうため）。
+ */
+export const DEFAULT_RULES: ContentRules = {
   practiceMin: 8,
-  /** 通常の単元: 模試専用（4級の単元は模試 1 回分を初見でまかなうため多めに取る） */
-  examMin: { 4: 5, 3: 4 } as Record<number, number>,
-  /** 数学の学び直し単元（模試には出さない） */
-  mathPracticeMin: 6,
+  examMin: 4,
+  supportPracticeMin: 6,
+  cardMin: 6,
+  cardMax: 24,
 };
+
+export function resolveRules(rules?: Partial<ContentRules>): ContentRules {
+  return { ...DEFAULT_RULES, ...rules };
+}
+
+/** その級の単元に必要な模試専用問題の数 */
+export function examMinFor(rules: ContentRules, grade: number): number {
+  if (typeof rules.examMin === 'number') return rules.examMin;
+  return rules.examMin[String(grade)] ?? (DEFAULT_RULES.examMin as number);
+}
+
+/** 検証のときに使う、資格ごとの決まり（省くと既定値を使い、級の照合はしない） */
+export interface ValidateContext {
+  rules?: ContentRules;
+  /** 使える級と、その名前（qualification.json の goals） */
+  goals?: QualificationGoal[];
+}
+
+/** メッセージに出す級の名前（goals に無ければ数字のまま） */
+function gradeName(goals: QualificationGoal[] | undefined, grade: number): string {
+  return goals?.find((g) => g.grade === grade)?.label ?? `grade ${grade}`;
+}
 
 function zodIssues(where: string, error: z.ZodError): Issue[] {
   return error.issues.map((i) => ({
@@ -134,44 +159,88 @@ export function checkFigure(where: string, f: Figure | undefined, issues: Issue[
   else checkSingleFigure(where, f, issues);
 }
 
+/* ---------- 資格の設定 ---------- */
+
+/** qualification.json を検査する。dirId を渡すと、フォルダ名と id が合っているかも確かめる */
+export function validateQualification(raw: unknown, dirId?: string): { manifest: QualificationManifest | null; issues: Issue[] } {
+  const parsed = qualificationSchema.safeParse(raw);
+  if (!parsed.success) return { manifest: null, issues: zodIssues('qualification.json', parsed.error) };
+  const m = parsed.data as QualificationManifest;
+  const issues: Issue[] = [];
+  const err = (where: string, message: string) => issues.push({ level: 'error', where: `qualification.json › ${where}`, message });
+  if (dirId !== undefined && m.id !== dirId) err('id', `フォルダ名（${dirId}）と id（${m.id}）が一致しません`);
+  const grades = m.goals.map((g) => g.grade);
+  if (new Set(grades).size !== grades.length) err('goals', '同じ grade の目標が複数あります');
+  if (new Set(m.goals.map((g) => g.label)).size !== m.goals.length) err('goals', '同じ label の目標が複数あります');
+  if (!grades.includes(m.defaultGoal)) err('defaultGoal', `goals に無い grade です: ${m.defaultGoal}`);
+  const rules = resolveRules(m.rules);
+  if (rules.cardMin > rules.cardMax) err('rules', `cardMin（${rules.cardMin}）が cardMax（${rules.cardMax}）を超えています`);
+  if (typeof rules.examMin !== 'number') {
+    for (const g of Object.keys(rules.examMin)) {
+      if (!grades.includes(Number(g))) err('rules.examMin', `goals に無い grade です: ${g}`);
+    }
+  }
+  return { manifest: m, issues };
+}
+
 /* ---------- カリキュラム ---------- */
 
-export function validateCurriculum(raw: unknown): { curriculum: Curriculum | null; issues: Issue[] } {
+export function validateCurriculum(raw: unknown, ctx: ValidateContext = {}): { curriculum: Curriculum | null; issues: Issue[] } {
   const parsed = curriculumSchema.safeParse(raw);
   if (!parsed.success) return { curriculum: null, issues: zodIssues('curriculum.json', parsed.error) };
   const c = parsed.data as Curriculum;
   const issues: Issue[] = [];
   const err = (where: string, message: string) => issues.push({ level: 'error', where: `curriculum.json › ${where}`, message });
+  const name = (grade: number) => gradeName(ctx.goals, grade);
+  const declared = (grade: number) => !ctx.goals || ctx.goals.some((g) => g.grade === grade);
+  const undeclared = (grade: number) => `qualification.json の goals に無い grade です: ${grade}`;
 
   const stageIds = new Set(c.stages.map((s) => s.id));
   const domainSet = new Set(c.domains.map((d) => d.id));
+  if (domainSet.size !== c.domains.length) err('domains', '分野 id が重複しています');
   const stageOrder = new Map(c.stages.map((s, i) => [s.id, i]));
+  /** 補習の単元（support: true のステージの単元）かどうか */
+  const isSupport = (u: Unit) => c.stages.find((s) => s.id === u.stageId)?.support === true;
+  for (const s of c.stages) {
+    if (!declared(s.grade)) err(s.id, undeclared(s.grade));
+  }
   const seen = new Map<string, number>();
   let lastStage = -1;
   c.units.forEach((u, index) => {
     if (seen.has(u.id)) err(u.id, '単元 id が重複しています');
     if (!stageIds.has(u.stageId)) err(u.id, `存在しないステージ: ${u.stageId}`);
     if (!domainSet.has(u.domain)) err(u.id, `domains に無い分野: ${u.domain}`);
+    if (!declared(u.grade)) err(u.id, undeclared(u.grade));
     const so = stageOrder.get(u.stageId) ?? -1;
     if (so < lastStage) err(u.id, '単元はステージの順に並べてください');
     lastStage = Math.max(lastStage, so);
     u.goals.forEach((g, gi) => checkRich(`curriculum.json › ${u.id}.goals[${gi}]`, g, issues));
     for (const r of u.refreshers ?? []) {
       const ri = seen.get(r);
-      if (ri === undefined || c.units[ri]!.domain !== 'math') err(u.id, `refreshers には、先に定義された数学の補習単元を指定してください: ${r}`);
+      if (ri === undefined || !isSupport(c.units[ri]!)) err(u.id, `refreshers には、先に定義された補習単元（support: true のステージの単元）を指定してください: ${r}`);
     }
-    if (u.domain === 'math' && !c.stages.find((s) => s.id === u.stageId)?.support) err(u.id, '数学の補習単元は support: true のステージに置いてください');
     for (const p of u.prerequisites) {
       const pi = seen.get(p);
       if (pi === undefined) err(u.id, `前提単元 ${p} が、この単元より前に定義されていません（並び順が学習順になります）`);
-      else if (c.units[pi]!.domain === 'math') err(u.id, `補習単元 ${p} は prerequisites ではなく refreshers に書いてください`);
-      else if (c.units[pi]!.grade < u.grade) err(u.id, `${u.grade}級の単元が${c.units[pi]!.grade}級の単元 ${p} を前提にしています`);
+      else if (isSupport(c.units[pi]!)) err(u.id, `補習単元 ${p} は prerequisites ではなく refreshers に書いてください`);
+      else if (c.units[pi]!.grade < u.grade) err(u.id, `${name(u.grade)}の単元が${name(c.units[pi]!.grade)}の単元 ${p} を前提にしています`);
     }
     seen.set(u.id, index);
   });
+  const mockGrades = new Set<number>();
   for (const m of c.mocks) {
-    const sum = Object.values(m.domains).reduce((a, b) => a + (b ?? 0), 0);
-    if (sum !== m.questions) err(`mocks(${m.grade}級)`, `分野別の出題数の合計（${sum}）が questions（${m.questions}）と一致しません`);
+    const where = `mocks(${name(m.grade)})`;
+    if (!declared(m.grade)) err(where, undeclared(m.grade));
+    if (mockGrades.has(m.grade)) err(where, '同じ grade の模試が複数あります');
+    mockGrades.add(m.grade);
+    for (const d of Object.keys(m.domains)) {
+      if (!domainSet.has(d)) err(where, `domains に無い分野: ${d}`);
+    }
+    const sum = Object.values(m.domains).reduce((a, b) => a + b, 0);
+    if (sum !== m.questions) err(where, `分野別の出題数の合計（${sum}）が questions（${m.questions}）と一致しません`);
+    if (m.passRange && !(m.passRange.min <= m.passRange.max && m.passRange.max <= m.questions)) {
+      err(where, `passRange は min ≤ max ≤ questions（${m.questions}）にしてください`);
+    }
   }
   return { curriculum: c, issues };
 }
@@ -182,7 +251,10 @@ export function validateUnitContent(
   fileUnitId: string,
   raw: unknown,
   curriculum: Curriculum,
+  ctx: ValidateContext = {},
 ): { content: UnitContent | null; issues: Issue[] } {
+  const rules = ctx.rules ?? DEFAULT_RULES;
+  const name = (grade: number) => gradeName(ctx.goals, grade);
   const file = `units/${fileUnitId}.json`;
   const parsed = unitContentSchema.safeParse(raw);
   if (!parsed.success) return { content: null, issues: zodIssues(file, parsed.error) };
@@ -197,6 +269,8 @@ export function validateUnitContent(
     return { content, issues };
   }
   if (content.unitId !== fileUnitId) err('unitId', `ファイル名（${fileUnitId}）と unitId（${content.unitId}）が一致しません`);
+  /** 補習の単元（support: true のステージの単元）。模試には出さない */
+  const support = curriculum.stages.find((s) => s.id === unit.stageId)?.support === true;
 
   // 要点
   const L = content.lesson;
@@ -226,9 +300,11 @@ export function validateUnitContent(
     ids.add(q.id);
     if (q.answer >= q.choices.length) err(w, `answer（${q.answer}）が選択肢の範囲外です`);
     if (new Set(q.choices.map((c) => c.trim())).size !== q.choices.length) err(w, '同じ選択肢が複数あります');
-    if (q.grade > unit.grade) err(w, `${unit.grade}級の単元に ${q.grade}級の問題は置けません（grade は数字が小さいほど上の級）`);
-    if (unit.grade === 4 && q.pool === 'exam' && q.grade !== 4) err(w, '4級の単元の模試用問題は grade: 4 にしてください');
-    if (unit.domain === 'math' && q.pool === 'exam') err(w, '数学の学び直し単元に模試用問題は置けません');
+    if (ctx.goals && !ctx.goals.some((g) => g.grade === q.grade)) err(w, `qualification.json の goals に無い grade です: ${q.grade}`);
+    else if (q.grade > unit.grade) err(w, `${name(unit.grade)}の単元に ${name(q.grade)}の問題は置けません（grade は数字が小さいほど上の級）`);
+    // 模試専用の問題は、その単元の級の模試で使えるようにする（上の級だけの問題にすると、単元の級の模試で数が足りなくなる）
+    else if (q.pool === 'exam' && q.grade !== unit.grade) err(w, `${name(unit.grade)}の単元の模試用問題は grade: ${unit.grade} にしてください`);
+    if (support && q.pool === 'exam') err(w, '補習単元に模試用問題は置けません');
     const key = `${q.stem}|${JSON.stringify(q.figure ?? null)}`;
     if (stems.has(key)) err(w, '同じ問題文・同じ図の問題があります');
     stems.add(key);
@@ -236,6 +312,7 @@ export function validateUnitContent(
     q.choices.forEach((c, j) => checkRich(`${file} › ${w}.choices[${j}]`, c, issues));
     checkRich(`${file} › ${w}.explanation`, q.explanation, issues);
     if (q.choiceNotes.length !== q.choices.length) err(w, 'choiceNotes は choices と同じ数だけ書いてください');
+    if (q.choiceBasis && q.choiceBasis.length !== q.choices.length) err(w, 'choiceBasis は choices と同じ数だけ書いてください');
     q.choiceNotes.forEach((c, j) => checkRich(`${file} › ${w}.choiceNotes[${j}]`, c, issues));
     checkFigure(`${file} › ${w}.figure`, q.figure, issues);
     if (/上記|以上のすべて|いずれでもない|どれでもない/.test(q.choices.join(''))) {
@@ -246,11 +323,11 @@ export function validateUnitContent(
 
   const practice = content.questions.filter((q) => q.pool === 'practice');
   const exam = content.questions.filter((q) => q.pool === 'exam');
-  if (unit.domain === 'math') {
-    if (practice.length < QUESTION_RULES.mathPracticeMin) err('questions', `practice の問題が ${QUESTION_RULES.mathPracticeMin} 問以上必要です（現在 ${practice.length}）`);
+  if (support) {
+    if (practice.length < rules.supportPracticeMin) err('questions', `practice の問題が ${rules.supportPracticeMin} 問以上必要です（現在 ${practice.length}）`);
   } else {
-    const examMin = QUESTION_RULES.examMin[unit.grade]!;
-    if (practice.length < QUESTION_RULES.practiceMin) err('questions', `practice の問題が ${QUESTION_RULES.practiceMin} 問以上必要です（現在 ${practice.length}）`);
+    const examMin = examMinFor(rules, unit.grade);
+    if (practice.length < rules.practiceMin) err('questions', `practice の問題が ${rules.practiceMin} 問以上必要です（現在 ${practice.length}）`);
     if (exam.length < examMin) err('questions', `exam（模試専用）の問題が ${examMin} 問以上必要です（現在 ${exam.length}）`);
     if (exam.some((q) => q.difficulty === 1) && exam.every((q) => q.difficulty === 1)) warn('questions', '模試専用の問題がすべて difficulty 1 です');
   }
@@ -268,10 +345,8 @@ export function validateUnitContent(
 
 /* ---------- 暗記カード ---------- */
 
-/** 1 単元あたりのカードの枚数 */
-export const CARD_RULES = { min: 6, max: 24 };
-
-export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: Curriculum): { deck: CardDeck | null; issues: Issue[] } {
+export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: Curriculum, ctx: ValidateContext = {}): { deck: CardDeck | null; issues: Issue[] } {
+  const rules = ctx.rules ?? DEFAULT_RULES;
   const file = `cards/${fileUnitId}.json`;
   const parsed = cardDeckSchema.safeParse(raw);
   if (!parsed.success) return { deck: null, issues: zodIssues(file, parsed.error) };
@@ -280,7 +355,8 @@ export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: C
   const err = (where: string, message: string) => issues.push({ level: 'error', where: `${file} › ${where}`, message });
   if (!curriculum.units.some((u) => u.id === fileUnitId)) err('unitId', `curriculum.json に無い単元です: ${fileUnitId}`);
   if (deck.unitId !== fileUnitId) err('unitId', `ファイル名（${fileUnitId}）と unitId（${deck.unitId}）が一致しません`);
-  if (deck.cards.length < CARD_RULES.min) err('cards', `カードは ${CARD_RULES.min} 枚以上にしてください（現在 ${deck.cards.length}）`);
+  if (deck.cards.length < rules.cardMin) err('cards', `カードは ${rules.cardMin} 枚以上にしてください（現在 ${deck.cards.length}）`);
+  if (deck.cards.length > rules.cardMax) err('cards', `カードは ${rules.cardMax} 枚以下にしてください（現在 ${deck.cards.length}）`);
   const fronts = new Set<string>();
   deck.cards.forEach((c, i) => {
     const w = c.id || `cards[${i}]`;
@@ -304,7 +380,7 @@ export function validateCardDeck(fileUnitId: string, raw: unknown, curriculum: C
 export function validateResources(
   raw: unknown,
   curriculum: Curriculum,
-  opts: { requirePrimary: boolean },
+  opts: { requirePrimary: boolean; skipUnits?: ReadonlySet<string> },
 ): { catalog: ResourceCatalog | null; issues: Issue[] } {
   const parsed = resourceCatalogSchema.safeParse(raw);
   if (!parsed.success) return { catalog: null, issues: zodIssues('resources.json', parsed.error) };
@@ -335,8 +411,9 @@ export function validateResources(
   }
   for (const u of curriculum.units) {
     const n = primary.get(u.id) ?? 0;
-    // 数学の補習は、当サイトの要点と確認テストだけで完結する（外部教材は補助）
-    if (n === 0 && u.domain !== 'math') {
+    // 補習の単元は、当サイトの要点と確認テストだけで完結する（外部教材は補助）
+    const support = curriculum.stages.find((s) => s.id === u.stageId)?.support === true;
+    if (n === 0 && !support && !opts.skipUnits?.has(u.id)) {
       issues.push({
         level: opts.requirePrimary ? 'error' : 'warning',
         where: `resources.json › ${u.id}`,
@@ -347,56 +424,106 @@ export function validateResources(
   return { catalog, issues };
 }
 
+/* ---------- 受験ガイド ---------- */
+
+/** exam-guide.json の形を確かめる（受験ガイドのページは、この内容をそのまま並べて出す） */
+export function validateExamGuide(raw: unknown): Issue[] {
+  const parsed = examGuideSchema.safeParse(raw);
+  return parsed.success ? [] : zodIssues('exam-guide.json', parsed.error);
+}
+
 /* ---------- 全体 ---------- */
 
 export interface ContentBundle {
+  /** 資格の id（content/<id>/ のフォルダ名） */
+  id?: string;
+  /** 資格の設定（qualification.json）。あれば、教材の量の決まりと使える級をここから取る */
+  qualification?: unknown;
   curriculum: unknown;
   resources: unknown;
   /** 単元 id（ファイル名）→ JSON */
   units: Record<string, unknown>;
   /** 単元 id（ファイル名）→ 暗記カードの JSON */
   cards?: Record<string, unknown>;
+  /** 受験ガイド（exam-guide.json）。あれば形を確かめる */
+  examGuide?: unknown;
 }
 
+/**
+ * 教材を作っている途中の資格か（qualification.json の status が draft か hidden）。
+ * 途中の資格では、教材の無い単元があってもエラーにしない（そろったら status を ready にして、欠けを検査する）。
+ */
+export function inPreparation(qualification: unknown): boolean {
+  const status = (qualification as { status?: unknown } | null | undefined)?.status;
+  return status === 'draft' || status === 'hidden';
+}
+
+/**
+ * 資格 1 つ分の教材を検査する。
+ *
+ * allowMissing: 未作成の単元・主教材のリンクを警告にとどめ、模試の問題数が足りるかは見ない。
+ *   省くと、資格の status で決まる（draft・hidden なら true、ready なら false）。
+ *   status で true になったときは、教材の無い単元は当たり前なので、その単元については何も言わない
+ *   （教材のある単元は、ready の資格と同じに検査する）。
+ */
 export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolean; only?: string[] } = {}): Issue[] {
-  const { curriculum, issues } = validateCurriculum(bundle.curriculum);
-  if (!curriculum) return issues;
-  const all = [...issues];
+  const all: Issue[] = [];
+  const ctx: ValidateContext = {};
+  if (bundle.qualification !== undefined) {
+    const q = validateQualification(bundle.qualification, bundle.id);
+    all.push(...q.issues);
+    if (q.manifest) {
+      ctx.rules = resolveRules(q.manifest.rules);
+      ctx.goals = q.manifest.goals;
+    }
+  }
+  const preparing = inPreparation(bundle.qualification);
+  const allowMissing = opts.allowMissing ?? preparing;
+  /** 教材の無い単元について、何も言わない（作成中・公開前の資格で、呼び出し側が allowMissing を指定していないとき） */
+  const quiet = preparing && opts.allowMissing === undefined;
+  const { curriculum, issues } = validateCurriculum(bundle.curriculum, ctx);
+  all.push(...issues);
+  if (!curriculum) return all;
   const loaded = new Map<string, UnitContent>();
   for (const [id, raw] of Object.entries(bundle.units)) {
     if (opts.only && !opts.only.includes(id)) continue;
-    const r = validateUnitContent(id, raw, curriculum);
+    const r = validateUnitContent(id, raw, curriculum, ctx);
     all.push(...r.issues);
     if (r.content) loaded.set(id, r.content);
   }
   for (const [id, raw] of Object.entries(bundle.cards ?? {})) {
     if (opts.only && !opts.only.includes(id)) continue;
-    all.push(...validateCardDeck(id, raw, curriculum).issues);
+    all.push(...validateCardDeck(id, raw, curriculum, ctx).issues);
   }
   if (opts.only) return all;
+  /** 教材がまだ無く、そのことを問わない単元 */
+  const pending = new Set(quiet ? curriculum.units.filter((u) => !(u.id in bundle.units)).map((u) => u.id) : []);
   for (const u of curriculum.units) {
+    // 単元より先にカードだけ作ることもあるので、カードの無い単元を挙げるのは、教材のある単元だけにする
+    if (pending.has(u.id)) continue;
     if (!(u.id in (bundle.cards ?? {}))) all.push({ level: 'warning', where: `cards/${u.id}.json`, message: '暗記カードがありません' });
   }
 
   for (const u of curriculum.units) {
-    if (!(u.id in bundle.units)) {
-      all.push({ level: opts.allowMissing ? 'warning' : 'error', where: `units/${u.id}.json`, message: '単元コンテンツがありません' });
+    if (!(u.id in bundle.units) && !pending.has(u.id)) {
+      all.push({ level: allowMissing ? 'warning' : 'error', where: `units/${u.id}.json`, message: '単元コンテンツがありません' });
     }
   }
-  all.push(...validateResources(bundle.resources, curriculum, { requirePrimary: !opts.allowMissing }).issues);
+  all.push(...validateResources(bundle.resources, curriculum, { requirePrimary: !allowMissing, skipUnits: pending }).issues);
+  if (bundle.examGuide !== undefined) all.push(...validateExamGuide(bundle.examGuide));
 
   // 模試の配分を、模試専用問題だけでまかなえるか
-  if (!opts.allowMissing) {
+  if (!allowMissing) {
     for (const m of curriculum.mocks) {
       for (const [domain, need] of Object.entries(m.domains)) {
         const have = curriculum.units
           .filter((u) => u.domain === domain && u.grade >= m.grade)
           .flatMap((u) => loaded.get(u.id)?.questions ?? [])
           .filter((q) => q.pool === 'exam' && q.grade >= m.grade).length;
-        if (have < (need ?? 0)) {
+        if (have < need) {
           all.push({
             level: 'error',
-            where: `curriculum.json › mocks(${m.grade}級) › ${domain}`,
+            where: `curriculum.json › mocks(${gradeName(ctx.goals, m.grade)}) › ${domain}`,
             message: `模試専用問題が足りません（必要 ${need} / 現在 ${have}）`,
           });
         }
@@ -404,4 +531,26 @@ export function validateAll(bundle: ContentBundle, opts: { allowMissing?: boolea
     }
   }
   return all;
+}
+
+/**
+ * 単元 id が資格をまたいで重なっていないかを確かめる
+ * （画面の URL も、検証用のコマンドも、単元 id だけで単元を指すため）。
+ */
+export function validateUniqueUnitIds(curricula: { id: string; curriculum: unknown }[]): Issue[] {
+  const issues: Issue[] = [];
+  const owner = new Map<string, string>();
+  for (const { id, curriculum } of curricula) {
+    const parsed = curriculumSchema.safeParse(curriculum);
+    if (!parsed.success) continue;
+    for (const u of parsed.data.units) {
+      const other = owner.get(u.id);
+      if (other !== undefined && other !== id) {
+        issues.push({ level: 'error', where: `${id}/curriculum.json › ${u.id}`, message: `単元 id がほかの資格（${other}）と重複しています` });
+      } else {
+        owner.set(u.id, id);
+      }
+    }
+  }
+  return issues;
 }
