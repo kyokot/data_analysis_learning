@@ -98,7 +98,7 @@
       "id": "mlit-kaishaku-teigi",
       "providerId": "mlit",
       "title": "宅地建物取引業法の解釈・運用の考え方（第2条関係）",
-      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=2",
       "type": "official",
       "unitIds": [
         "gyoho-teigi"
@@ -108,7 +108,7 @@
       "minutes": 5,
       "search": "宅地建物取引業法の解釈・運用の考え方",
       "checkedOn": "2026-12-09",
-      "note": "PDF（令和8年4月1日施行版）。全体は長いので、最初の2ページだけで足ります。"
+      "note": "PDF（令和8年4月1日施行版）。全体は長いので、表紙の次の2ページだけで足ります。"
     },
     {
       "id": "egov-gyoho-license",
@@ -129,7 +129,7 @@
       "id": "mlit-kaishaku-license",
       "providerId": "mlit",
       "title": "宅地建物取引業法の解釈・運用の考え方（第3条〜第10条関係）",
-      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=2",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=3",
       "type": "official",
       "unitIds": [
         "gyoho-license"
@@ -140,6 +140,99 @@
       "search": "宅地建物取引業法の解釈・運用の考え方",
       "checkedOn": "2026-12-09",
       "note": "PDF（令和8年4月1日施行版）。"
+    },
+    {
+      "id": "egov-gyoho-kekkaku",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第5条）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176#Mp-Ch_2-At_5",
+      "type": "official",
+      "unitIds": [
+        "gyoho-kekkaku"
+      ],
+      "role": "primary",
+      "focus": "第5条1項の各号（免許を受けられない場合）を、1号から順に読みます。「5年」が付く号と付かない号、本人だけでなく役員・政令で定める使用人・法定代理人まで見る号（11号〜13号）を分けて拾うと、確認テストの形に合います。",
+      "minutes": 15,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "id": "mlit-kaishaku-kekkaku",
+      "providerId": "mlit",
+      "title": "宅地建物取引業法の解釈・運用の考え方（第5条第1項関係）",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=6",
+      "type": "official",
+      "unitIds": [
+        "gyoho-kekkaku"
+      ],
+      "role": "supplement",
+      "focus": "「第5条第1項関係」で、役員と「同等以上の支配力を有する者」をどう見分けるか（会長・相談役などの肩書）を確かめます。",
+      "minutes": 3,
+      "search": "宅地建物取引業法の解釈・運用の考え方",
+      "checkedOn": "2026-12-09",
+      "note": "PDF（令和8年4月1日施行版）。この見出しは6ページの下にあり、本文は次のページに続きます。"
+    },
+    {
+      "id": "egov-gyoho-takkenshi",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第15条〜第22条の4）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176#Mp-Ch_3",
+      "type": "official",
+      "unitIds": [
+        "gyoho-takkenshi"
+      ],
+      "role": "primary",
+      "focus": "第18条（登録）、第19条の2（登録の移転）、第20条（変更の登録）、第21条（死亡等の届出）、第22条の2〜第22条の4（宅地建物取引士証）の順に読みます。「誰が・どの知事に・いつまでに」と、宅地建物取引士証の有効期間・提示・返納・提出を拾いながら読みます。第16条の2〜第17条の18（試験機関・講習機関）は飛ばしてかまいません。",
+      "minutes": 20,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "id": "mlit-kaishaku-takkenshi",
+      "providerId": "mlit",
+      "title": "宅地建物取引業法の解釈・運用の考え方（第15条〜第22条の4関係）",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=9",
+      "type": "official",
+      "unitIds": [
+        "gyoho-takkenshi"
+      ],
+      "role": "supplement",
+      "focus": "「第15条関係」から「第22条の4関係」までを読みます。信用を傷つける行為の範囲、登録の移転、宅地建物取引士証の提示のしかたなど、条文だけでは分かりにくい扱いがまとまっています。",
+      "minutes": 5,
+      "search": "宅地建物取引業法の解釈・運用の考え方",
+      "checkedOn": "2026-12-09",
+      "note": "PDF（令和8年4月1日施行版）。9ページから11ページの上まで。"
+    },
+    {
+      "id": "egov-gyoho-jimusho",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第31条の3・第48条〜第50条）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176#Mp-Ch_5-Se_1-At_31_3",
+      "type": "official",
+      "unitIds": [
+        "gyoho-jimusho"
+      ],
+      "role": "primary",
+      "focus": "第31条の3（宅地建物取引士の設置）、第48条（従業者証明書・従業者名簿）、第49条（帳簿）、第50条（標識の掲示・案内所等の届出）の順に読みます。「事務所ごとに要るもの」と「案内所などにも要るもの」を分けて拾うと、確認テストの形に合います。",
+      "minutes": 15,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "id": "mlit-kaishaku-jimusho",
+      "providerId": "mlit",
+      "title": "宅地建物取引業法の解釈・運用の考え方（第31条の3第1項関係）",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=12",
+      "type": "official",
+      "unitIds": [
+        "gyoho-jimusho"
+      ],
+      "role": "supplement",
+      "focus": "「第31条の3第1項関係」で、「専任」の意味と、宅地建物取引士を置く案内所などの場所を確かめます。",
+      "minutes": 5,
+      "search": "宅地建物取引業法の解釈・運用の考え方",
+      "checkedOn": "2026-12-09",
+      "note": "PDF（令和8年4月1日施行版）。従業者証明書・従業者名簿・帳簿・標識・案内所等の届出（第48条〜第50条関係）は、50ページから51ページにあります。"
     }
   ]
 }
