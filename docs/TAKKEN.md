@@ -242,7 +242,7 @@
 5. `npm run check` を通す。資格ごとの検査は、フォルダを置けば自動でその資格にも掛かる。
 6. `?preview=1` を付けて開き（`https://kyokot.github.io/data_analysis_learning/?preview=1` のように、URL の `#` より前に付ける。6.3）、資格を選ぶ画面・最初の設定・ルート・受験ガイドを確かめる。資格ごとの文言が足りなければ `qualification.json` の `texts` に足す（ページには直接書かない）。
 7. 教材は [content/AUTHORING.md](../content/AUTHORING.md) に従って、単元ごとに `units/` と `cards/` へ足していく。足した単元から学べるようになる。
-8. 公開するときに `status` を `draft` か `ready` に変える。`ready` にすると、すべての単元の教材と、模試の配分を満たす問題数が求められる。
+8. 公開するときに `status` を `draft` か `ready` に変える。2つ目の資格を初めて公開するときは、`index.html` の `<title>`・`description` と `public/manifest.webmanifest` の `name`・`description` も、資格を問わない書き方（「みちしるべ」「資格の独学ナビ」）に直す。いまは統計検定だけを公開しているので、検索結果やリンクの見出しが変わらないよう、統計検定の名前のままにしてある（画面を開いたあとのタイトルは、開いている資格の名前に切り替わる）。`ready` にすると、すべての単元の教材と、模試の配分を満たす問題数が求められる。
 
 ### 6.8 分かっている不足
 
