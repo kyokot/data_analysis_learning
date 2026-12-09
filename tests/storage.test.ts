@@ -992,6 +992,34 @@ describe('保存できないまま、資格を切り替える', () => {
       localStorage.getItem = getItem;
     }
   });
+  it('別のタブがバックアップの日付を書き込んだだけなら、取っておいた記録を捨てない', async () => {
+    const a = toukeiRecord();
+    env.items.set(STORAGE_KEY, JSON.stringify(a));
+    const app = await freshApp();
+    await app.session.boot();
+    env.flags.failing = true;
+    app.store.update((p) => updateSettings(p, { minutesPerDay: 90 }));
+    const kept = app.store.getProgress();
+    await app.session.switchQualification('takken');
+
+    // 別のタブ（保存できる）が、ファイルに保存して「最後にバックアップした日」だけを書き込む
+    const stamped = { ...a, lastBackupOn: TODAY };
+    env.items.set(STORAGE_KEY, JSON.stringify(stamped));
+    env.window.dispatchEvent({ type: 'storage', key: STORAGE_KEY, oldValue: JSON.stringify(a), newValue: JSON.stringify(stamped) } as never);
+    expect(app.store.recordOf('toukei')).toEqual(kept);
+
+    // 戻ると、保存できなかった変更がそのまま残っていて、注意も出たまま
+    await app.session.switchQualification('toukei');
+    expect(app.store.getProgress().settings.minutesPerDay).toBe(90);
+    expect(app.store.isPersisted()).toBe(false);
+
+    // 前の内容が分からない書き込みや、学習が進んだ書き込みは、これまでどおり新しい記録を優先する
+    await app.session.switchQualification('takken');
+    const newer = passCheck(fixtureCourse(), stamped, 'a2', TODAY);
+    env.items.set(STORAGE_KEY, JSON.stringify(newer));
+    env.window.dispatchEvent({ type: 'storage', key: STORAGE_KEY, oldValue: JSON.stringify(stamped), newValue: JSON.stringify(newer) } as never);
+    expect(app.store.recordOf('toukei')).toEqual(newer);
+  });
   it('取っておいた記録より、別のタブがあとから保存した記録を優先する（古い記録で上書きしない）', async () => {
     const a = toukeiRecord();
     env.items.set(STORAGE_KEY, JSON.stringify(a));

@@ -509,6 +509,8 @@ export function DataPage() {
   const doImport = () => {
     if (!pending) return;
     const { file, from } = pending;
+    // 読み込んだ記録のうち、この端末で開ける資格のものが 1 つも無い（公開前の資格の記録だけのファイル）
+    const nothingToOpen = qualificationAfterRestore(file) === null;
     // バックアップに入っていた資格の記録だけを置き換える。ほかの資格の記録には触れない
     const unsaved = restoreRecords(file.records, today);
     setPending(null);
@@ -523,7 +525,7 @@ export function DataPage() {
     say(
       lost.length > 0
         ? `${names(lost)}の記録は、この端末に保存できませんでした（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。`
-        : !onboarded
+        : nothingToOpen
           ? // 公開前の資格の記録だけだった: 記録は保存したが、その資格へは切り替えず、このページにとどまる
             `${from === 'text' ? '貼り付けた記録' : 'このファイルの記録'}は、この端末に保存しました。ただし、まだ公開していない資格の記録なので、いまは開けません。`
           : plain
@@ -627,7 +629,11 @@ export function DataPage() {
                       redrawOut();
                       el.select();
                     }}
-                    onCopy={() => markBackedUp(today, idsOf(records))}
+                    onCopy={() => {
+                      // 日付の記録は、ブラウザがコピーを済ませてから。先に記録すると、文字列が描き直されて選択が外れ、何もコピーされない
+                      const ids = idsOf(records);
+                      window.setTimeout(() => markBackedUp(today, ids), 0);
+                    }}
                   />
                 </div>
                 <button type="button" className="btn" onClick={() => void copy()}>

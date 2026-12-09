@@ -86,9 +86,10 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (!e.key || !e.newValue) return;
     if (!active || e.key !== active.storageKey) {
-      // 開いていない資格の記録を、別のタブが保存した: メモリに取っておいた記録より新しいので、取っておいた記録は捨てる
+      // 開いていない資格の記録を、別のタブが保存した: メモリに取っておいた記録より新しいので、取っておいた記録は捨てる。
+      // ただし、別のタブがバックアップを取って日付を書き込んだだけなら、学習の記録は変わっていないので捨てない
       const other = QUALIFICATIONS.find((q) => q.storageKey === e.key);
-      if (other && unsavedRecords[other.id] && readable(e.newValue, other)) delete unsavedRecords[other.id];
+      if (other && unsavedRecords[other.id] && readable(e.newValue, other) && !onlyBackupDateChanged(e.oldValue, e.newValue)) delete unsavedRecords[other.id];
       return;
     }
     try {
@@ -104,6 +105,21 @@ if (typeof window !== 'undefined') {
 }
 
 /** 保存領域に書かれた文字列が、その資格の記録として読めるか */
+/** 保存内容の違いが「最後にバックアップした日」だけか（前の内容が分からないときは false） */
+function onlyBackupDateChanged(before: string | null, after: string): boolean {
+  if (!before) return false;
+  const rest = (text: string): string => {
+    const o = JSON.parse(text) as Record<string, unknown>;
+    delete o.lastBackupOn;
+    return JSON.stringify(o);
+  };
+  try {
+    return rest(before) === rest(after);
+  } catch {
+    return false;
+  }
+}
+
 function readable(text: string, meta: QualificationMeta): boolean {
   try {
     return sanitizeProgress(JSON.parse(text), meta) !== null;
