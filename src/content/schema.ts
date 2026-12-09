@@ -50,6 +50,7 @@ export const qualificationSchema = z.strictObject({
     externalLabel: text.max(80),
     trademark: text,
     cardTopics: text.optional(),
+    choiceNotesTitle: text.max(40).optional(),
     refresherLead: text.optional(),
     supportNote: text.optional(),
   }),

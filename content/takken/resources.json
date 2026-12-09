@@ -33,6 +33,17 @@
       "description": "国税庁の公式サイト。税の制度を説明する「タックスアンサー」がある。",
       "free": "free",
       "loginRequired": "no"
+    },
+    {
+      "id": "mlit",
+      "name": "国土交通省（不動産業）",
+      "operator": "国土交通省",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/1_6_bt_000268.html",
+      "kind": "public",
+      "tier": "A",
+      "description": "宅地建物取引業法を所管する国土交通省のページ。法律の解釈と運用の基準をまとめた「宅地建物取引業法の解釈・運用の考え方」を公開している。",
+      "free": "free",
+      "loginRequired": "no"
     }
   ],
   "links": [
@@ -67,6 +78,68 @@
       "unitIds": [],
       "role": "supplement",
       "focus": "税の単元で、制度の説明を確かめるときに使います。"
+    },
+    {
+      "id": "egov-gyoho-teigi",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第2条・第3条・第12条・第13条・第77条・第78条）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176",
+      "type": "official",
+      "unitIds": [
+        "gyoho-teigi"
+      ],
+      "role": "primary",
+      "focus": "第2条（用語の定義）で「宅地」「宅地建物取引業」の定義を読みます。続けて第3条1項（免許）、第12条（無免許事業等の禁止）、第13条（名義貸しの禁止）、第77条・第78条（免許が要らない者）を確かめます。",
+      "minutes": 10,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "id": "mlit-kaishaku-teigi",
+      "providerId": "mlit",
+      "title": "宅地建物取引業法の解釈・運用の考え方（第2条関係）",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf",
+      "type": "official",
+      "unitIds": [
+        "gyoho-teigi"
+      ],
+      "role": "supplement",
+      "focus": "冒頭の「第2条第1号関係」「第2条第2号関係」だけを読みます。「業として行なう」かどうかを見る5つの目安（取引の対象者・目的・取得の経緯・態様・反復継続性）がまとまっています。",
+      "minutes": 5,
+      "search": "宅地建物取引業法の解釈・運用の考え方",
+      "checkedOn": "2026-12-09",
+      "note": "PDF（令和8年4月1日施行版）。全体は長いので、最初の2ページだけで足ります。"
+    },
+    {
+      "id": "egov-gyoho-license",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第3条〜第11条）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176#Mp-Ch_2",
+      "type": "official",
+      "unitIds": [
+        "gyoho-license"
+      ],
+      "role": "primary",
+      "focus": "第3条（免許の区分・有効期間・更新）、第7条（免許換え）、第8条（宅地建物取引業者名簿）、第9条（変更の届出）、第11条（廃業等の届出）の順に読みます。「誰が・どこへ・いつまでに」を拾いながら読むと、確認テストの形に合います。",
+      "minutes": 15,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-09"
+    },
+    {
+      "id": "mlit-kaishaku-license",
+      "providerId": "mlit",
+      "title": "宅地建物取引業法の解釈・運用の考え方（第3条〜第10条関係）",
+      "url": "https://www.mlit.go.jp/totikensangyo/const/content/001881261.pdf#page=2",
+      "type": "official",
+      "unitIds": [
+        "gyoho-license"
+      ],
+      "role": "supplement",
+      "focus": "「第3条第1項関係」で、免許の区分を決める「事務所」に何が当たるかを確かめます。",
+      "minutes": 5,
+      "search": "宅地建物取引業法の解釈・運用の考え方",
+      "checkedOn": "2026-12-09",
+      "note": "PDF（令和8年4月1日施行版）。"
     }
   ]
 }
