@@ -1,1 +1,7 @@
-{}
+{
+  "note": "正答を隠した別担当による解き直し（scripts/blind.ts）を終えた単元と、その日付。宅建では、これに加えて、別担当が記述1つずつを条文と照らしている（content/takken/AUTHORING.md の「確かめ方」）。",
+  "blindVerified": {
+    "gyoho-teigi": "2026-12-09",
+    "gyoho-license": "2026-12-09"
+  }
+}

@@ -3,11 +3,13 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { reportUrl } from '../config.ts';
+import { qualification } from '../content/index.ts';
 import type { Question } from '../content/types.ts';
 import type { Answer } from '../engine/progress.ts';
 import { FigureView } from './figures/Figure.tsx';
 import { Inline, Rich } from './RichText.tsx';
 import { Ext } from './router.tsx';
+import { choiceNotesTitle } from './wording.ts';
 
 export const MARKS = ['①', '②', '③', '④', '⑤'];
 
@@ -93,7 +95,7 @@ export function Feedback({ q, choice, headingRef }: { q: Question; choice: numbe
         <Basis text={q.basis} />
       </div>
       <details>
-        <summary>ほかの選択肢はなぜ違う？</summary>
+        <summary>{choiceNotesTitle(qualification)}</summary>
         <ol className="note-list">
           {q.choiceNotes.map((n, i) => {
             const basis = q.choiceBasis?.[i];

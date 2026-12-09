@@ -55,6 +55,11 @@ export function mockFormat(bps: MockBlueprint[]): string {
   return same ? `本試験と同じ${first.questions}問・${first.minutes}分。` : '本試験と同じ問題数・制限時間。';
 }
 
+/** 解説の下にたたんである、選択肢ごとの説明の見出し。資格が書いていなければ、これまでどおり「ほかの選択肢はなぜ違う？」 */
+export function choiceNotesTitle(meta: Pick<QualificationManifest, 'texts'>): string {
+  return meta.texts.choiceNotesTitle ?? 'ほかの選択肢はなぜ違う？';
+}
+
 /** 暗記カードで覚えるものの言い方。資格が書いていなければ、これまでどおり「用語・公式・判断のコツ」 */
 export function cardTopics(meta: Pick<QualificationManifest, 'texts'>): string {
   return meta.texts.cardTopics ?? '用語・公式・判断のコツ';

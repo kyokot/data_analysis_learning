@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadBundle } from '../scripts/lib/load-content.ts';
 import type { Curriculum, MockBlueprint, QualificationManifest } from '../src/content/types.ts';
-import { cardTopics, goalFieldName, goalLabel, goalTitle, hasGoalChoice, lawAsOfText, mockFormat, mockName, passWording, pointsFor, ratioJa, routeGrades, ymdJa } from '../src/ui/wording.ts';
+import { cardTopics, choiceNotesTitle, goalFieldName, goalLabel, goalTitle, hasGoalChoice, lawAsOfText, mockFormat, mockName, passWording, pointsFor, ratioJa, routeGrades, ymdJa } from '../src/ui/wording.ts';
 import { oneGradeCourse, oneGradeMeta } from './fixture.ts';
 
 const bundle = loadBundle('toukei');
@@ -76,6 +76,12 @@ describe('模試の言い方', () => {
     const takken = loadBundle('takken').qualification as QualificationManifest;
     expect(cardTopics(takken)).toBe('用語・数字・判断のコツ');
     expect(cardTopics(takken)).not.toContain('公式');
+  });
+  it('選択肢ごとの説明の見出し: 統計検定はこれまでどおり。宅建は、正しい記述も並ぶので「なぜ違う」と言わない', () => {
+    expect(toukei.texts.choiceNotesTitle).toBeUndefined();
+    expect(choiceNotesTitle(toukei)).toBe('ほかの選択肢はなぜ違う？');
+    const takken = loadBundle('takken').qualification as QualificationManifest;
+    expect(choiceNotesTitle(takken)).toBe('選択肢ごとの正誤と根拠');
   });
   it('割合は、きりのよい数だけ「割」で言う', () => {
     expect([ratioJa(80), ratioJa(70), ratioJa(76), ratioJa(65), ratioJa(100), ratioJa(0)]).toEqual(['8割', '7割', '76%', '65%', '100%', '0%']);
