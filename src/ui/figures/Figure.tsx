@@ -634,14 +634,18 @@ const numericLike = (c: string | number) => typeof c === 'number' || /^[\s\d.,%+
 function isProseTable(f: TableFigure): boolean {
   if (f.columns.length < 3) return false;
   const long = f.columns.filter((_, ci) => f.rows.some((row) => typeof row[ci] === 'string' && (row[ci] as string).length >= 15));
-  return long.length >= 2;
+  if (long.length >= 2) return true;
+  // 4列以上で、行見出しが長い表（例: 媒介契約の3つの型の比較）。行見出しを折り返さないと、スマートフォンの幅に収まらない
+  return f.columns.length >= 4 && !!f.headerColumn && f.rows.some((row) => typeof row[0] === 'string' && (row[0] as string).length >= 10);
 }
 
 function Table({ f }: { f: TableFigure }) {
+  const prose = isProseTable(f);
+  const proseClass = prose ? (f.columns.length >= 4 ? ' data-table--prose data-table--prose-wide' : ' data-table--prose') : '';
   return (
     <Frame title={f.title} note={f.note}>
       <div className="table-wrap">
-        <table className={`data-table${isProseTable(f) ? ' data-table--prose' : ''}`}>
+        <table className={`data-table${proseClass}`}>
           <thead>
             <tr>
               {f.columns.map((c, i) => (

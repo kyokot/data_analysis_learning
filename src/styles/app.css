@@ -1304,6 +1304,21 @@ textarea.input {
   min-width: 7em;
   vertical-align: top;
 }
+/* 見出しの行も折り返す（「35条書面（重要事項の説明）」のような長い列見出しで、表が画面からはみ出さないように） */
+.data-table--prose thead th {
+  white-space: normal;
+}
+/* 4列以上の文章の表（媒介契約の3つの型の比較など）。スマートフォンの幅に収まるよう、最小幅と余白をさらに詰める */
+.data-table--prose-wide th,
+.data-table--prose-wide td {
+  padding: 5px 5px;
+}
+.data-table--prose-wide tbody th {
+  min-width: 5em;
+}
+.data-table--prose-wide td.is-text {
+  min-width: 4.5em;
+}
 .review-item {
   border-top: 1px solid var(--line);
   padding-block: 12px;
