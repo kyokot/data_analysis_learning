@@ -4,7 +4,7 @@ import { diffDays, formatJa } from '../engine/dates.ts';
 import { unitProgress } from '../engine/model.ts';
 import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
-import { hours, rng } from '../ui/common.tsx';
+import { hours, rng, watchesVideo } from '../ui/common.tsx';
 import { cardCounts, startedUnitIds } from '../engine/cards.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link, type Route } from '../ui/router.tsx';
@@ -44,7 +44,7 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
         ? {
             eyebrow: '次の単元',
             title: u.title,
-            body: `目安${u.minutes}分。無料教材を読んで、5問の確認テストまで進みます。${refresh.length ? `${texts.refresherLead ?? '不安があれば'}、先に補習「${refresh[0]!.title}」を。` : ''}`,
+            body: `目安${u.minutes}分。${watchesVideo(u.id) ? '無料の講義動画を見て' : '無料教材を読んで'}、5問の確認テストまで進みます。${refresh.length ? `${texts.refresherLead ?? '不安があれば'}、先に補習「${refresh[0]!.title}」を。` : ''}`,
             cta: 'この単元を始める',
             to: { name: 'unit', id: u.id },
           }
@@ -55,7 +55,7 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
               ? '定着チェックに届かなかったので、学習中に戻しました。教材と要点を見直して、確認テストからやり直しましょう。'
               : up.attempts > 0
                 ? `確認テストは${up.lastCheck?.correct ?? 0}/${up.lastCheck?.total ?? 5}問でした。解説と教材を見直して、もう一度挑戦しましょう。`
-                : '教材を読み終えたら、確認テストへ進みましょう。',
+                : `教材を${watchesVideo(u.id) ? '見終えたら' : '読み終えたら'}、確認テストへ進みましょう。`,
             cta: '続きから',
             to: { name: 'unit', id: u.id },
           };
