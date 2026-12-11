@@ -18,7 +18,7 @@
       "operator": "デジタル庁",
       "url": "https://laws.e-gov.go.jp/",
       "kind": "public",
-      "tier": "S",
+      "tier": "A",
       "description": "法令の条文を、法令名や用語で検索して読める公式のサイト。教材の根拠にした条文を確かめるときに使う。",
       "free": "free",
       "loginRequired": "no"
@@ -51,7 +51,7 @@
       "operator": "YouTube チャンネル「あこ課長の宅建講座」",
       "url": "https://www.youtube.com/@acokacho",
       "kind": "video",
-      "tier": "A",
+      "tier": "S",
       "description": "宅建試験の全範囲を、図解とごろ合わせで説明する講義動画のチャンネル。1本20〜30分で、年度ごとに作り直されている。ここで案内するのは、だれでも見られる再生リスト「宅建業法 宅建試験2026」（2026年度試験向け）の各回。",
       "free": "freemium",
       "loginRequired": "no",
@@ -576,6 +576,69 @@
       "search": "宅地建物取引業法の解釈・運用の考え方",
       "checkedOn": "2026-12-11",
       "note": "PDF（令和8年4月1日施行版）。11ページ。"
+    },
+    {
+      "id": "ako-gyoho-10",
+      "providerId": "ako-kacho",
+      "title": "宅建業法 #10 保証協会1（業務と弁済業務保証金）",
+      "url": "https://www.youtube.com/watch?v=aZ2oYWPxJxE",
+      "type": "video",
+      "unitIds": [
+        "gyoho-kyokai"
+      ],
+      "role": "primary",
+      "focus": "保証協会の業務と、弁済業務保証金のしくみを確かめます。「分担金」と「保証金」、「納付」と「供託」の違い（誰が・どこへ）が山場です。",
+      "minutes": 24,
+      "search": "あこ課長 宅建 宅建業法",
+      "checkedOn": "2026-12-11",
+      "note": "2026年度（令和8年度）試験向けの動画です。動画の内容は、当サイトでは照合していません。数字や期限は、見たあとに要点とカードで確かめてください。"
+    },
+    {
+      "id": "ako-gyoho-11",
+      "providerId": "ako-kacho",
+      "title": "宅建業法 #11 保証協会2（還付・取戻し）",
+      "url": "https://www.youtube.com/watch?v=k4cVl6BV_Pg",
+      "type": "video",
+      "unitIds": [
+        "gyoho-kyokai"
+      ],
+      "role": "primary",
+      "focus": "弁済業務保証金の還付と取戻しの流れを、図で確かめます。営業保証金の流れと並べて、違うところを拾います。",
+      "minutes": 20,
+      "search": "あこ課長 宅建 宅建業法",
+      "checkedOn": "2026-12-11",
+      "note": "2026年度（令和8年度）試験向けの動画です。動画の内容は、当サイトでは照合していません。数字や期限は、見たあとに要点とカードで確かめてください。"
+    },
+    {
+      "id": "etakken-gh07",
+      "providerId": "e-takken",
+      "title": "講義編 宅建業法[07] 宅地建物取引業保証協会（図表と過去の出題）",
+      "url": "https://e-takken.tv/gh07/",
+      "type": "practice",
+      "unitIds": [
+        "gyoho-kyokai"
+      ],
+      "role": "practice",
+      "focus": "保証協会とは、弁済業務保証金、弁済業務、分担金の返還、社員の地位を失った場合の項目ごとに、図表と「過去の出題例」（◯×つき）が並んでいます。出題例を上から読み、◯か×かを自分で答えてから、表の正誤と比べます。",
+      "minutes": 20,
+      "search": "e-takken 講義編 宅建業法",
+      "checkedOn": "2026-12-11",
+      "note": "解説動画は有料です。ページの図表と過去の出題例は、無料で読めます。"
+    },
+    {
+      "id": "egov-gyoho-kyokai",
+      "providerId": "egov",
+      "title": "宅地建物取引業法（第64条の2〜第64条の15）",
+      "url": "https://laws.e-gov.go.jp/law/327AC1000000176#Mp-Ch_5_2",
+      "type": "official",
+      "unitIds": [
+        "gyoho-kyokai"
+      ],
+      "role": "supplement",
+      "focus": "条文の原文を確かめたいときに使います。第64条の3（業務）、第64条の7（弁済業務保証金の供託）、第64条の8（還付）、第64条の9（分担金の納付）、第64条の10（還付充当金）、第64条の11（取戻し）、第64条の13〜第64条の15（営業保証金との関係）を拾って読みます。",
+      "minutes": 15,
+      "search": "宅地建物取引業法",
+      "checkedOn": "2026-12-11"
     },
     {
       "id": "ako-gyoho-16",

@@ -630,11 +630,18 @@ function Normal({ f, compact }: { f: NormalFigure; compact: boolean }) {
 
 const numericLike = (c: string | number) => typeof c === 'number' || /^[\s\d.,%+\-−±]+$/.test(c);
 
+/** 文章どうしを比べる表（3列以上で、文の入った列が2つ以上）。狭い画面で1行が数文字にならないよう、詰めて組む */
+function isProseTable(f: TableFigure): boolean {
+  if (f.columns.length < 3) return false;
+  const long = f.columns.filter((_, ci) => f.rows.some((row) => typeof row[ci] === 'string' && (row[ci] as string).length >= 15));
+  return long.length >= 2;
+}
+
 function Table({ f }: { f: TableFigure }) {
   return (
     <Frame title={f.title} note={f.note}>
       <div className="table-wrap">
-        <table className="data-table">
+        <table className={`data-table${isProseTable(f) ? ' data-table--prose' : ''}`}>
           <thead>
             <tr>
               {f.columns.map((c, i) => (

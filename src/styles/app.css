@@ -1287,6 +1287,23 @@ textarea.input {
   text-align: left;
   white-space: normal;
 }
+/* 文章どうしを比べる表（宅建の比較表など）。見出しの列も折り返し、字と余白を少し詰める */
+.data-table--prose {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.data-table--prose th,
+.data-table--prose td {
+  padding: 6px 7px;
+}
+.data-table--prose tbody th {
+  white-space: normal;
+  min-width: 6.4em;
+}
+.data-table--prose td.is-text {
+  min-width: 7em;
+  vertical-align: top;
+}
 .review-item {
   border-top: 1px solid var(--line);
   padding-block: 12px;

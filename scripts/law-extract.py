@@ -6,6 +6,7 @@
 使い方:
   python3 scripts/law-extract.py <法令ID> <条,条,...>
   python3 scripts/law-extract.py <法令ID> all          # 条の見出しの一覧
+  python3 scripts/law-extract.py <法令ID> full         # 本則の全文（語で検索するとき。grep に渡す）
 
   条は 3、3_2（第3条の2）、16_19（第16条の19）のように書く。附則は対象外。
   例: python3 scripts/law-extract.py 327AC1000000176 3,7,9,11
@@ -110,6 +111,8 @@ def main():
             print(a.get('attr', {}).get('Num'), ''.join(text_of(c) for c in kids if c.get('tag') in ('ArticleTitle', 'ArticleCaption')))
         return
     by = {a.get('attr', {}).get('Num'): a for a in arts}
+    if want == 'full':
+        want = ','.join(n for n in by if n)
     print(f'【{title}】（{d["law_info"].get("law_num")}。e-Gov 法令検索。{d["revision_info"].get("amendment_enforcement_date")} 施行の改正まで反映）')
     missing = False
     for n in want.split(','):
