@@ -30,6 +30,12 @@ export function linksFor(unitId: string, role?: ResourceRole): ResourceLink[] {
   return course.resources.links.filter((l) => l.unitIds.includes(unitId) && (!role || l.role === role));
 }
 
+/** 主教材がすべて動画の単元か（「読む」ではなく「見る」と案内する） */
+export function watchesVideo(unitId: string): boolean {
+  const primary = linksFor(unitId, 'primary');
+  return primary.length > 0 && primary.every((l) => l.type === 'video');
+}
+
 const TYPE_LABEL: Record<ResourceLink['type'], string> = {
   text: '読む',
   video: '動画',

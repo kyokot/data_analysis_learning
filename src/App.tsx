@@ -16,7 +16,7 @@ import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { canSwitchQualification, useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
-import { rng } from './ui/common.tsx';
+import { rng, watchesVideo } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
 import { Link, navigate, useRoute, type Route } from './ui/router.tsx';
 
@@ -116,7 +116,7 @@ function AwaySheet({ route }: { route: Route }) {
     <div className="sheet" role="dialog" aria-label="おかえりなさい">
       <div className="sheet__inner">
         <p>
-          <b>おかえりなさい。</b>「{unit.title}」の教材は読めましたか？ 読んだ内容は、思い出して使うと定着します。
+          <b>おかえりなさい。</b>「{unit.title}」の教材は{watchesVideo(unit.id) ? '見終わりましたか？ 見た内容は' : '読めましたか？ 読んだ内容は'}、思い出して使うと定着します。
         </p>
         <div className="row">
           {hasCheck ? (

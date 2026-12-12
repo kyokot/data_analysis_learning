@@ -68,7 +68,54 @@ function targets(): Target[] {
   });
 }
 
+/** YouTube の動画の URL なら、その動画の id を返す（watch?v=、youtu.be、shorts、live、embed の形） */
+function youtubeVideoId(url: string): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return undefined;
+  }
+  const host = u.hostname.replace(/^(www|m)\./, '');
+  let id = '';
+  if (host === 'youtu.be') id = u.pathname.slice(1);
+  else if (host === 'youtube.com') id = u.pathname === '/watch' ? (u.searchParams.get('v') ?? '') : (/^\/(?:shorts|live|embed)\/([\w-]{11})$/.exec(u.pathname)?.[1] ?? '');
+  return /^[\w-]{11}$/.test(id) ? id : undefined;
+}
+
+/**
+ * YouTube の動画は、削除・非公開になってもページ自体は 200 を返す。
+ * 動画があるかどうかは oEmbed（動画の題名と投稿者を返す公開の窓口）で確かめる。
+ * 削除された動画・無い id は 404（または 400）、非公開の動画は 403 になる。どちらも失敗として出す。
+ * メンバーシップ限定の動画にも 200 を返すので、「だれでも見られること」までは確かめられない。
+ */
+async function checkYoutube(t: Target): Promise<Result> {
+  const base = { ...t, pageTitle: '', finalUrl: t.url };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const watchUrl = `https://www.youtube.com/watch?v=${youtubeVideoId(t.url)}`;
+      const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`, {
+        headers: { 'user-agent': UA, 'accept-language': 'ja,en;q=0.8' },
+        signal: AbortSignal.timeout(25_000),
+      });
+      let pageTitle = '';
+      if (r.ok) {
+        const d = (await r.json()) as { title?: string; author_name?: string };
+        pageTitle = `${d.title ?? ''}（${d.author_name ?? '投稿者不明'}）`.replace(/\s+/g, ' ').trim().slice(0, 120);
+      }
+      // 401 は、埋め込みを断っているだけで動画はあることが多い。429 は問い合わせの回数の制限。どちらも失敗ではなく要目視とする
+      const ok = r.ok || r.status === 401 || r.status === 429;
+      if (ok || attempt === 1) return { ...base, ok, status: r.status, pageTitle };
+    } catch (e) {
+      if (attempt === 1) return { ...base, ok: false, status: (e as Error).name || 'error' };
+    }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  return { ...base, ok: false, status: 'error' };
+}
+
 async function check(t: Target): Promise<Result> {
+  if (youtubeVideoId(t.url)) return checkYoutube(t);
   const base = { ...t, pageTitle: '', finalUrl: t.url };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

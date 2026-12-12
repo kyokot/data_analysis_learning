@@ -6,7 +6,7 @@ import { isSupportUnit, RULES, unitProgress } from '../engine/model.ts';
 import { missingPrerequisites, pendingRefreshers } from '../engine/planner.ts';
 import { markVisited } from '../engine/progress.ts';
 import { update, useProgress } from '../store/store.ts';
-import { linksFor, provider, stageOf, StatusChip, typeLabel } from '../ui/common.tsx';
+import { linksFor, provider, stageOf, StatusChip, typeLabel, watchesVideo } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { Formula, Inline, Rich } from '../ui/RichText.tsx';
 import { Ext, Link } from '../ui/router.tsx';
@@ -37,7 +37,7 @@ function ResourceCard({ link, unit, visited, primary }: { link: ResourceLink; un
         <span className="sr-only">（別のタブで開きます）</span> ↗
       </Ext>
       <p className="small">
-        <b>読みどころ: </b>
+        <b>{link.type === 'video' ? '見どころ: ' : '読みどころ: '}</b>
         {link.focus}
       </p>
       {link.note ? <p className="small muted">{link.note}</p> : null}
@@ -52,6 +52,13 @@ function ResourceCard({ link, unit, visited, primary }: { link: ResourceLink; un
       </p>
     </li>
   );
+}
+
+/** 主教材の前に置く案内。本数と、動画かどうかで言い方を変える */
+function primaryLead(links: ResourceLink[]): string {
+  const video = links.length > 0 && links.every((l) => l.type === 'video');
+  const first = links.length > 1 ? `まずはこの${links.length}本を、上から順に。` : 'まずはこの1本。';
+  return `${first}外部サイトが別のタブで開きます。${video ? '見終えたら' : '読み終えたら'}、このタブに戻ってきてください。`;
 }
 
 export function UnitPage({ id }: { id: string }) {
@@ -145,7 +152,7 @@ export function UnitPage({ id }: { id: string }) {
             <h2 className="section-title ustep__head" id="st-ask">
               まず、この問いを見ておく
             </h2>
-            <p className="small muted">いまは解けなくて大丈夫です。教材を読みながら、この問いに答えられるようになることを目指します。</p>
+            <p className="small muted">いまは解けなくて大丈夫です。教材を{watchesVideo(id) ? '見' : '読み'}ながら、この問いに答えられるようになることを目指します。</p>
             <Rich text={L.example.problem} />
             {L.example.figure ? <FigureView figure={L.example.figure} /> : null}
           </section>
@@ -158,7 +165,7 @@ export function UnitPage({ id }: { id: string }) {
             </h2>
             {primary.length > 0 ? (
               <>
-                <p className="small muted">まずはこの1本。外部サイトが別のタブで開きます。読み終えたら、このタブに戻ってきてください。</p>
+                <p className="small muted">{primaryLead(primary)}</p>
                 <ul className="stack">
                   {primary.map((l) => (
                     <ResourceCard key={l.id} link={l} unit={unit} visited={up.visited.includes(l.id)} primary />
@@ -278,7 +285,7 @@ export function UnitPage({ id }: { id: string }) {
             <Link to={{ name: 'check', id }} className={`btn btn--block${up.status === 'new' || up.status === 'learning' ? ' btn--primary' : ''}`}>
               {up.status === 'new' || up.status === 'learning' ? '確認テストを受ける' : '練習としてもう一度受ける'}
             </Link>
-            {!support && up.status === 'new' ? <p className="small muted">すでに知っている内容なら、教材を読まずに受けて構いません。合格すれば次の単元へ進めます。</p> : null}
+            {!support && up.status === 'new' ? <p className="small muted">すでに知っている内容なら、教材を{watchesVideo(id) ? '見ずに' : '読まずに'}受けて構いません。合格すれば次の単元へ進めます。</p> : null}
           </section>
         ) : null}
       </div>
