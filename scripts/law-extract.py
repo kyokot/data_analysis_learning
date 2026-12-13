@@ -7,6 +7,7 @@
   python3 scripts/law-extract.py <法令ID> <条,条,...>
   python3 scripts/law-extract.py <法令ID> all          # 条の見出しの一覧
   python3 scripts/law-extract.py <法令ID> full         # 本則の全文と別表（語で検索するとき。grep に渡す）
+  python3 scripts/law-extract.py <法令ID> <条,…> --asof=2027-04-01   # その日の時点の条文（公布済みで、まだ施行されていない改正を反映した条文）
 
   条は 3、3_2（第3条の2）、16_19（第16条の19）のように書く。
   制定時の附則（「当分の間」の特例などが置かれる。改正法の附則は対象外）の条は、附則11_2 のように書く。
@@ -21,10 +22,13 @@
 条を指定したときは、長い表を 400 字で切る。full は切らずに出し、別表・別記も出す（様式の図は文字にならない）。
 
 取得した法令は node_modules/.cache/law/ に 1 日だけ保存する（取り直すときは --refresh）。
+--asof を付けないときは、いま施行されている条文を出す。試験の基準日（その年度の4月1日）までに施行される改正を
+確かめるときは、--asof=<基準日> で同じ条を出して比べる。施行日が「政令で定める日」の改正は、e-Gov では期限の日付で
+入っているので、基準日より後の日付でも出して確かめる（docs/TAKKEN.md 7節「施行前の改正の点検」）。
 法令ID の代わりに、保存済みの JSON ファイルのパスを渡してもよい。
 """
 import os, signal, subprocess, time
-import json, sys
+import json, re, sys
 
 FULL = False  # full のとき True。表を途中で切らない
 
@@ -128,15 +132,15 @@ def appendices(node, out):
     for c in node.get('children', []):
         appendices(c, out)
 
-def load(arg, refresh):
+def load(arg, refresh, asof=None):
     if os.path.exists(arg):
         return json.load(open(arg, encoding='utf8'))
     cache_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'node_modules', '.cache', 'law')
     os.makedirs(cache_dir, exist_ok=True)
-    path = os.path.join(cache_dir, arg + '.json')
+    path = os.path.join(cache_dir, arg + ('@' + asof if asof else '') + '.json')
     fresh = os.path.exists(path) and time.time() - os.path.getmtime(path) < 86400
     if refresh or not fresh:
-        url = f'https://laws.e-gov.go.jp/api/2/law_data/{arg}?response_format=json'
+        url = f'https://laws.e-gov.go.jp/api/2/law_data/{arg}?' + (f'asof={asof}&' if asof else '') + 'response_format=json'
         # curl は、環境のプロキシと証明書の設定をそのまま使える
         r = subprocess.run(['curl', '-sS', '-f', '-m', '60', '-o', path + '.tmp', url])
         if r.returncode != 0:
@@ -151,7 +155,10 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if len(args) != 2:
         sys.exit(__doc__)
-    d = load(args[0], '--refresh' in sys.argv)
+    asof = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--asof=')), None)
+    if asof and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', asof):
+        sys.exit('--asof は 2027-04-01 のように書く')
+    d = load(args[0], '--refresh' in sys.argv, asof)
     want = args[1]
     arts = []
     walk(d['law_full_text'], arts)
@@ -167,7 +174,14 @@ def main():
         return
     by = {a.get('attr', {}).get('Num'): a for a in arts}
     by.update({'附則' + (a.get('attr', {}).get('Num') or ''): a for a in suppl})
-    head = f'【{title}】（{d["law_info"].get("law_num")}。e-Gov 法令検索。{d["revision_info"].get("amendment_enforcement_date")} 施行の改正まで反映）'
+    rev = d['revision_info']
+    upto = rev.get('amendment_enforcement_date')
+    if not upto:  # 施行日が決まっていない版は、版の番号に入っている期限の日付を出す
+        m = re.search(r'_(\d{4})(\d{2})(\d{2})_', rev.get('law_revision_id') or '')
+        upto = f'{m.group(1)}-{m.group(2)}-{m.group(3)}（期限。施行日は未定）' if m else '日付不明'
+    head = f'【{title}】（{d["law_info"].get("law_num")}。e-Gov 法令検索。{upto} 施行の改正まで反映）'
+    if asof:
+        head += f'\n※ {asof} の時点の条文。まだ施行されていない改正を含むことがある（施行日が政令で決まる改正は、期限の日付で入っている）'
     if want == 'full':
         FULL = True
         print(head)
