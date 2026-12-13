@@ -8,8 +8,11 @@
   python3 scripts/law-extract.py <法令ID> all          # 条の見出しの一覧
   python3 scripts/law-extract.py <法令ID> full         # 本則の全文と別表（語で検索するとき。grep に渡す）
 
-  条は 3、3_2（第3条の2）、16_19（第16条の19）のように書く。附則は対象外。
+  条は 3、3_2（第3条の2）、16_19（第16条の19）のように書く。
+  制定時の附則（「当分の間」の特例などが置かれる。改正法の附則は対象外）の条は、附則11_2 のように書く。
+  all と full は、本則のあとに制定時の附則も出す。
   例: python3 scripts/law-extract.py 327AC1000000176 3,7,9,11
+      python3 scripts/law-extract.py 325AC0000000226 73_15,附則11_2
 
 法令ID（e-Gov 法令検索の URL の末尾）:
   宅地建物取引業法 327AC1000000176 ／ 同施行令 339CO0000000383 ／ 同施行規則 332M50004000012
@@ -90,6 +93,28 @@ def render(node, depth=0):
         return lines
     return lines
 
+def original_suppl(root):
+    """制定時の附則（AmendLawNum の無い SupplProvision）の条。改正法の附則は使わない"""
+    out = []
+    def find(n):
+        if not isinstance(n, dict):
+            return
+        if n.get('tag') == 'SupplProvision':
+            if 'AmendLawNum' not in (n.get('attr') or {}):
+                def arts(m):
+                    if isinstance(m, dict):
+                        if m.get('tag') == 'Article':
+                            out.append(m)
+                            return
+                        for c in m.get('children', []):
+                            arts(c)
+                arts(n)
+            return
+        for c in n.get('children', []):
+            find(c)
+    find(root)
+    return out
+
 def appendices(node, out):
     """別表・別記など（本則の外にあるもの）を集める。附則は対象外"""
     if not isinstance(node, dict):
@@ -130,19 +155,29 @@ def main():
     want = args[1]
     arts = []
     walk(d['law_full_text'], arts)
+    suppl = original_suppl(d['law_full_text'])
     title = d['revision_info'].get('law_title')
     if want == 'all':
         for a in arts:
             kids = [c for c in a.get('children', []) if isinstance(c, dict)]
             print(a.get('attr', {}).get('Num'), ''.join(text_of(c) for c in kids if c.get('tag') in ('ArticleTitle', 'ArticleCaption')))
+        for a in suppl:
+            kids = [c for c in a.get('children', []) if isinstance(c, dict)]
+            print('附則' + (a.get('attr', {}).get('Num') or ''), '附則' + ''.join(text_of(c) for c in kids if c.get('tag') in ('ArticleTitle', 'ArticleCaption')))
         return
     by = {a.get('attr', {}).get('Num'): a for a in arts}
+    by.update({'附則' + (a.get('attr', {}).get('Num') or ''): a for a in suppl})
     head = f'【{title}】（{d["law_info"].get("law_num")}。e-Gov 法令検索。{d["revision_info"].get("amendment_enforcement_date")} 施行の改正まで反映）'
     if want == 'full':
         FULL = True
         print(head)
         for a in arts:
             print('\n'.join(render(a)))
+            print()
+        for a in suppl:
+            lines = render(a)
+            lines[0] = lines[0].replace('■ ', '■ 附則', 1)
+            print('\n'.join(lines))
             print()
         extra = []
         appendices(d['law_full_text'], extra)
@@ -158,7 +193,10 @@ def main():
             print(f'!! 条 {n} が見つかりません（all で一覧を確かめる）')
             missing = True
             continue
-        print('\n'.join(render(a)))
+        lines = render(a)
+        if n.startswith('附則'):
+            lines[0] = lines[0].replace('■ ', '■ 附則', 1)
+        print('\n'.join(lines))
         print()
     if missing:
         sys.exit(1)
