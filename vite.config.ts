@@ -87,8 +87,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     // 教材は資格ごとに1つのファイルにまとめ、その資格を開いたときに読み込む（src/qualifications.ts）。
-    // 宅建（54単元）は約2.9MB（gzip で約550kB）あるので、大きさの注意の基準をそれに合わせる。
-    chunkSizeWarningLimit: 3000,
+    // 宅建（54単元。要点の下の整理の表を含む）は約3.0MB（gzip で約590kB）あるので、大きさの注意の基準をそれに合わせる。
+    chunkSizeWarningLimit: 3500,
   },
   test: {
     include: ['tests/**/*.test.ts'],
