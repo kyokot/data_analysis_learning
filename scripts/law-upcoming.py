@@ -162,4 +162,5 @@ def main():
     print(f'\n調べた法令 {len(laws)}、これから施行される改正がある法令 {found}')
 
 
-main()
+if __name__ == '__main__':
+    main()

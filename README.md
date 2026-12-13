@@ -125,6 +125,7 @@ tests/                     エンジンのテスト、教材との結合テス�
 ```bash
 python3 scripts/law-extract.py <法令ID> <条,条,...>   # e-Gov 法令検索の条文を、指定した条だけ出す
 python3 scripts/law-upcoming.py <基準日>             # 根拠にした法令の、これから施行される改正と、文面が変わる条（宅建。年1回の見直し用）
+python3 scripts/law-changed.py <古い日付> <新しい日付|now>  # 2つの日付の間に施行された改正で、文面が変わった条（宅建。年1回の見直し用）
 python3 scripts/copy-check.py <単元idの接頭辞 ...>     # 過去の本試験の記述と文面が似すぎていないかを照合する
 ```
 
