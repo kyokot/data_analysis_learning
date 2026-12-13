@@ -248,7 +248,8 @@ export type Figure = SingleFigure | PanelsFigure;
 export interface Lesson {
   /** この単元を学ぶ理由・全体像（1〜2文） */
   intro: RichText;
-  points: { title: string; body: RichText }[];
+  /** figure は、その要点の内容を並べ直した整理の表など（任意）。本文に無い内容を足さない */
+  points: { title: string; body: RichText; figure?: Figure }[];
   formulas?: { name: string; tex: string; note?: RichText }[];
   example: {
     problem: RichText;

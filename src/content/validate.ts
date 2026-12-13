@@ -275,7 +275,10 @@ export function validateUnitContent(
   // 要点
   const L = content.lesson;
   checkRich(`${file} › lesson.intro`, L.intro, issues);
-  L.points.forEach((p, i) => checkRich(`${file} › lesson.points[${i}]`, `${p.title}\n${p.body}`, issues));
+  L.points.forEach((p, i) => {
+    checkRich(`${file} › lesson.points[${i}]`, `${p.title}\n${p.body}`, issues);
+    checkFigure(`${file} › lesson.points[${i}].figure`, p.figure, issues);
+  });
   (L.formulas ?? []).forEach((f, i) => {
     const e = checkTex(f.tex, true);
     if (e) err(`lesson.formulas[${i}]`, `数式エラー: ${e}（tex には $ を付けずに書きます）`);

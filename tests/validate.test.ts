@@ -184,6 +184,24 @@ describe('根拠（法令名＋条など。書くのは、根拠を示す資格�
   });
 });
 
+describe('要点に置く整理の表（lesson.points[].figure）', () => {
+  const id = unitOfGrade(original.curriculum as Curriculum, 3).id;
+  it('要点ごとに表を1つ置ける', () => {
+    const errors = errorsAfter(({ units }) => {
+      units[id]!.lesson.points[0]!.figure = { type: 'table', title: '比べる', columns: ['比べる点', 'A', 'B'], rows: [['期間', '3月', '5年']], headerColumn: true };
+    }, { only: [id] });
+    expect(errors).toEqual([]);
+  });
+  it('列の数が見出しと合わない表は、エラーになる', () => {
+    const errors = errorsAfter(({ units }) => {
+      units[id]!.lesson.points[0]!.figure = { type: 'table', columns: ['比べる点', 'A', 'B'], rows: [['期間', '3月']] };
+    }, { only: [id] });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('lesson.points[0].figure');
+    expect(errors[0]).toContain('列数');
+  });
+});
+
 describe('受験ガイド（exam-guide.json）', () => {
   const guide = original.examGuide as ExamGuide;
   /** 受験ガイドの写しを書き換えて検証し、エラーの場所を返す */

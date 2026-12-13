@@ -247,7 +247,7 @@ export const figureSchema = z.union([singleFigure, panelsFigure]);
 
 const lesson = z.strictObject({
   intro: text,
-  points: z.array(z.strictObject({ title: text, body: text })).min(3).max(6),
+  points: z.array(z.strictObject({ title: text, body: text, figure: figureSchema.optional() })).min(3).max(6),
   formulas: z.array(z.strictObject({ name: text, tex: text, note: text.optional() })).max(6).optional(),
   example: z.strictObject({
     problem: text,

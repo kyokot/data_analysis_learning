@@ -211,6 +211,7 @@ export function UnitPage({ id }: { id: string }) {
                     <Inline text={pt.title} />
                   </h3>
                   <Rich text={pt.body} />
+                  {pt.figure ? <FigureView figure={pt.figure} /> : null}
                 </li>
               ))}
             </ul>

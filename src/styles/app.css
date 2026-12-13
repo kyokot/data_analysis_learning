@@ -949,6 +949,28 @@ textarea.input {
   padding-left: 14px;
   border-left: 3px solid var(--line-strong);
 }
+/* 要点の下に置く整理の表。文字の表なので、どのセルも折り返して左にそろえる（スマートフォンの幅で、横にはみ出しにくくする） */
+.points > li > .figure {
+  margin-top: 8px;
+  padding: 8px;
+}
+.points > li > .figure .data-table {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.points > li > .figure .data-table th,
+.points > li > .figure .data-table td {
+  white-space: normal;
+  padding: 5px 6px;
+  vertical-align: top;
+}
+.points > li > .figure .data-table td {
+  text-align: left;
+  min-width: 4em;
+}
+.points > li > .figure .data-table tbody th {
+  min-width: 4.5em;
+}
 .points h4 {
   font-size: 0.9375rem;
   font-weight: 700;
