@@ -86,7 +86,9 @@ export default defineConfig({
   plugins: [katexWoff2Only(), react(), serviceWorker()],
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 1500,
+    // 教材は資格ごとに1つのファイルにまとめ、その資格を開いたときに読み込む（src/qualifications.ts）。
+    // 宅建（54単元）は約2.9MB（gzip で約550kB）あるので、大きさの注意の基準をそれに合わせる。
+    chunkSizeWarningLimit: 3000,
   },
   test: {
     include: ['tests/**/*.test.ts'],
