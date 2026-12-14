@@ -24,7 +24,7 @@ import { completeMaintenance } from '../src/engine/progress.ts';
 import { isVariant, lookup, statKey } from '../src/engine/model.ts';
 import { makeQuestion } from '../src/generators/types.ts';
 import { paceLine } from '../src/ui/paceText.ts';
-import { deferredHomeNote, deferredLabel, remainingParts, remainingResultNote, retryResultNote } from '../src/ui/reviewText.ts';
+import { confirmResultNote, deferredHomeNote, deferredLabel, maintainResultNote, remainingParts, remainingResultNote, retryResultNote } from '../src/ui/reviewText.ts';
 
 const D0 = '2026-11-26';
 const rng = () => seededRng(42);
@@ -791,19 +791,71 @@ describe('定着後のおさらい', () => {
     const right = items.map((it) => ({ questionId: it.question.id, choice: it.question.answer, reviewKey: it.reviewKey }));
     const wrong = items.map((it, i) => ({ questionId: it.question.id, choice: i === 0 ? null : it.question.answer, reviewKey: it.reviewKey }));
     // 全問正解 → 全問正解: 2 回目は進めない（30日後のまま）
-    const once = completeMaintenance(course, p, 'a1', right, due).progress;
+    const first = completeMaintenance(course, p, 'a1', right, due);
+    const once = first.progress;
+    expect(first).toMatchObject({ passed: true, applied: true, nextInDays: 30 });
     expect(unitProgress(once, 'a1').maintain).toEqual({ stage: 1, due: addDays(due, 30) });
     const twice = completeMaintenance(course, once, 'a1', right, due);
     expect(twice.passed).toBe(true);
+    expect(twice.applied).toBe(false);
+    expect(twice.nextInDays).toBeUndefined();
     expect(unitProgress(twice.progress, 'a1').maintain).toEqual({ stage: 1, due: addDays(due, 30) });
+    // 予定は変えなくても、答えは記録する
+    for (const it of items) {
+      const key = statKey(it.question.id);
+      expect(twice.progress.questions[key]!.seen).toBe(once.questions[key]!.seen + 1);
+    }
     // 全問正解 → 間違い: 14日に戻す
-    expect(unitProgress(completeMaintenance(course, once, 'a1', wrong, due).progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
-    // 間違い → 全問正解: 14日のまま（その日の間違いを、取り消さない）
+    const thenWrong = completeMaintenance(course, once, 'a1', wrong, due);
+    expect(thenWrong).toMatchObject({ passed: false, applied: true, nextInDays: 14 });
+    expect(unitProgress(thenWrong.progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
+    // 間違い → 全問正解: 14日のまま（その日の間違いを、取り消さない）。結果の文も、次の予定を「延びた」とは書かない
     const failed = completeMaintenance(course, p, 'a1', wrong, due).progress;
-    expect(unitProgress(completeMaintenance(course, failed, 'a1', right, due).progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
-    // 日が来れば、次の全問正解で進む
+    const thenRight = completeMaintenance(course, failed, 'a1', right, due);
+    expect(thenRight).toMatchObject({ passed: true, applied: false });
+    expect(thenRight.nextInDays).toBeUndefined();
+    expect(unitProgress(thenRight.progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
+    // 日が来れば、次の全問正解で進む。いちばん長い間隔（60日）まで進んだあとは、全問正解でも60日のまま
     const later = addDays(due, 30);
-    expect(unitProgress(completeMaintenance(course, twice.progress, 'a1', right, later).progress, 'a1').maintain).toEqual({ stage: 2, due: addDays(later, 60) });
+    const third = completeMaintenance(course, twice.progress, 'a1', right, later);
+    expect(third).toMatchObject({ applied: true, nextInDays: 60 });
+    expect(unitProgress(third.progress, 'a1').maintain).toEqual({ stage: 2, due: addDays(later, 60) });
+    const last = addDays(later, 60);
+    const fourth = completeMaintenance(course, third.progress, 'a1', right, last);
+    expect(fourth).toMatchObject({ applied: true, nextInDays: 60 });
+    expect(unitProgress(fourth.progress, 'a1').maintain).toEqual({ stage: 2, due: addDays(last, 60) });
+  });
+  it('おさらいの結果の文: 次のおさらいまでの日数を書く。予定を変えなかったときは、変えていないと書く', () => {
+    expect(maintainResultNote(true, 30)).toBe('忘れていませんでした。次のおさらいは、30日後に出します。');
+    expect(maintainResultNote(true, 60)).toBe('忘れていませんでした。次のおさらいは、60日後に出します。');
+    expect(maintainResultNote(false, 14)).toBe('少し忘れかけています。間違えた問題は明日また出し、次のおさらいは14日後に出します。');
+    expect(maintainResultNote(true)).toBe('忘れていませんでした。この単元のおさらいは、今日もう済んでいるので（別のタブで終えたときなど）、次の予定は変えていません。');
+    expect(maintainResultNote(false)).toBe('少し忘れかけています。間違えた問題は明日また出します。');
+  });
+  it('同じ単元の定着チェックを 2 回終えても（別のタブ）、単元の状態は 1 回目の結果のまま。結果の文も、変えていないと書く', () => {
+    const passed = takeCheck(course, start(), 'a1', D0).progress;
+    const day1 = addDays(D0, 1);
+    const qs = pickConfirmQuestions(course, passed, 'a1', rng());
+    const right = qs.map((q) => ({ questionId: q.id, choice: q.answer }));
+    const wrong = qs.map((q) => ({ questionId: q.id, choice: null }));
+    // 合格 → 不合格: 定着のまま。間違えた問題は、明日の出し直しに入る
+    const ok = completeConfirm(course, passed, 'a1', right, day1);
+    expect(ok).toMatchObject({ passed: true, applied: true });
+    const again = completeConfirm(course, ok.progress, 'a1', wrong, day1);
+    expect(again).toMatchObject({ passed: false, applied: false });
+    expect(unitProgress(again.progress, 'a1')).toMatchObject({ status: 'mastered', maintain: { stage: 0, due: addDays(day1, 14) } });
+    expect(buildReview(course, again.progress, addDays(day1, 1), rng()).retries).toHaveLength(qs.length);
+    // 不合格 → 合格: 学習中のまま
+    const ng = completeConfirm(course, passed, 'a1', wrong, day1);
+    expect(ng).toMatchObject({ passed: false, applied: true });
+    const after = completeConfirm(course, ng.progress, 'a1', right, day1);
+    expect(after).toMatchObject({ passed: true, applied: false });
+    expect(unitProgress(after.progress, 'a1').status).toBe('learning');
+    // 結果の文
+    expect(confirmResultNote(true, true)).toBe('日を空けても解けました。この単元は定着です。');
+    expect(confirmResultNote(false, true)).toBe('今回は届きませんでした。学習中に戻します。教材を見直して、確認テストからやり直しましょう。');
+    expect(confirmResultNote(true, false)).toBe('この単元の定着チェックは、もう済んでいます（別のタブで終えたときなど）。今回の結果では、単元の状態を変えていません。');
+    expect(confirmResultNote(false, false)).toBe(confirmResultNote(true, false));
   });
   it('おさらいに入った問題の出し直しが類題になるときは、出し直しを外さない（数値の違う問題なので、両方出す）', () => {
     // a1 が定着したあと、a1-q03（類題で置き換えられる）を練習で間違える。ほかの問題は、よく見たことにする

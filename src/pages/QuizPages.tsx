@@ -3,14 +3,14 @@ import { useRef, useState } from 'react';
 import { course } from '../content/index.ts';
 import { isSupportUnit, isVariant, lookup, RULES, statKey, unitProgress } from '../engine/model.ts';
 import { computeReadiness, latestMock, missedUnits, missingPrerequisites, doneUnitIds } from '../engine/planner.ts';
-import { completeCheck, completeConfirm, completeMaintenance, heldBackCount, isCorrect, recordAnswer, type Answer, type CheckOutcome } from '../engine/progress.ts';
+import { completeCheck, completeConfirm, completeMaintenance, heldBackCount, isCorrect, recordAnswer, type Answer, type CheckOutcome, type ReviewSetOutcome } from '../engine/progress.ts';
 import { buildReview, pickCheckQuestions, pickDrillQuestions, reviewRng } from '../engine/select.ts';
 import { bumpReviewTurn, reviewTurn } from '../store/reviewTurn.ts';
 import { getProgress, update } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { QuizRunner, type QuizItem } from '../ui/Quiz.tsx';
-import { remainingResultNote, retryResultNote } from '../ui/reviewText.ts';
+import { confirmResultNote, maintainResultNote, remainingResultNote, retryResultNote } from '../ui/reviewText.ts';
 import { Link } from '../ui/router.tsx';
 
 function Score({ correct, total }: { correct: number; total: number }) {
@@ -147,6 +147,15 @@ function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
 
 type ReviewItemView = QuizItem & { confirmUnit?: string; maintainUnit?: string; reviewKey?: string };
 
+interface SetResult {
+  unitId: string;
+  passed: boolean;
+  correct: number;
+  total: number;
+  applied: boolean;
+  nextInDays: number | undefined;
+}
+
 export function ReviewPage() {
   const today = useToday();
   // 「今日」に出した問題数と同じ組み方になるよう、日付・記録・目印（store/reviewTurn.ts）から決まる乱数で組む
@@ -172,8 +181,9 @@ export function ReviewPage() {
     })),
   ]);
   const buffers = useRef<Record<string, (Answer & { reviewKey?: string })[]>>({});
-  const [confirmed, setConfirmed] = useState<{ unitId: string; passed: boolean; correct: number; total: number }[]>([]);
-  const [maintained, setMaintained] = useState<{ unitId: string; passed: boolean; correct: number; total: number }[]>([]);
+  // 定着チェック・おさらいを終えた単元の結果（applied と nextInDays は engine/progress.ts の ReviewSetOutcome）
+  const [confirmed, setConfirmed] = useState<SetResult[]>([]);
+  const [maintained, setMaintained] = useState<SetResult[]>([]);
   const [done, setDone] = useState<Answer[] | null>(null);
 
   if (items.length === 0) {
@@ -214,12 +224,12 @@ export function ReviewPage() {
             buf.push({ ...a, reviewKey: it.reviewKey });
             const size = items.filter((x) => (kind === 'confirm' ? x.confirmUnit : x.maintainUnit) === unitId).length;
             if (buf.length === size) {
-              let r: CheckOutcome | undefined;
+              let r: ReviewSetOutcome | undefined;
               update((p) => {
                 r = kind === 'confirm' ? completeConfirm(course, p, unitId, buf, today) : completeMaintenance(course, p, unitId, buf, today);
                 return r.progress;
               });
-              const row = r ? { unitId, passed: r.passed, correct: r.correct, total: r.total } : null;
+              const row: SetResult | null = r ? { unitId, passed: r.passed, correct: r.correct, total: r.total, applied: r.applied, nextInDays: r.nextInDays } : null;
               if (row) (kind === 'confirm' ? setConfirmed : setMaintained)((prev) => [...prev, row]);
             }
             return;
@@ -258,9 +268,7 @@ export function ReviewPage() {
               <li key={c.unitId}>
                 <div className="step-list__body">
                   <Link to={{ name: 'unit', id: c.unitId }}>{course.units.get(c.unitId)?.title}</Link>
-                  <p className="small muted">
-                    {c.passed ? '日を空けても解けました。この単元は定着です。' : '今回は届きませんでした。学習中に戻します。教材を見直して、確認テストからやり直しましょう。'}
-                  </p>
+                  <p className="small muted">{confirmResultNote(c.passed, c.applied)}</p>
                 </div>
                 <span className={`chip ${c.passed ? 'chip--good' : 'chip--warn'} num`}>
                   {c.correct}/{c.total}
@@ -278,7 +286,7 @@ export function ReviewPage() {
               <li key={c.unitId}>
                 <div className="step-list__body">
                   <Link to={{ name: 'unit', id: c.unitId }}>{course.units.get(c.unitId)?.title}</Link>
-                  <p className="small muted">{c.passed ? '忘れていませんでした。次のおさらいは、もっと間を空けて出します。' : '少し忘れかけています。間違えた問題は明日また出し、おさらいの間隔も短くしました。'}</p>
+                  <p className="small muted">{maintainResultNote(c.passed, c.nextInDays)}</p>
                 </div>
                 <span className={`chip ${c.passed ? 'chip--good' : 'chip--warn'} num`}>
                   {c.correct}/{c.total}

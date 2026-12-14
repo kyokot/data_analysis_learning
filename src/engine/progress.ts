@@ -101,6 +101,17 @@ export interface CheckOutcome {
 }
 
 /**
+ * 復習の中の定着チェック・おさらいを終えた結果。
+ * applied は、この結果で単元の状態や予定を変えたかどうか。変えないのは、その単元の分をもう済ませていたとき
+ * （2 つのタブで同じ復習を終えた、など）。答えそのものは、どちらの場合も記録する。
+ * nextInDays は、次のおさらいまでの日数（おさらいの予定を決めたときだけ）
+ */
+export interface ReviewSetOutcome extends CheckOutcome {
+  applied: boolean;
+  nextInDays?: number;
+}
+
+/**
  * 確認テストの結果を反映する。
  * 合格（checkPass 問以上正解）で passed になり、翌日以降に定着チェックが出る。
  * 補習単元は定着チェックなしで mastered にする。
@@ -138,14 +149,14 @@ export function completeCheck(course: Course, p: Progress, unitId: string, answe
  * 定着チェックの結果を反映する。合格で mastered。
  * 届かなければ learning に戻し、確認テストからやり直す（「一度できた」を鵜呑みにしない）。
  */
-export function completeConfirm(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): CheckOutcome {
+export function completeConfirm(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): ReviewSetOutcome {
   let next = recordAnswers(course, p, answers, 'confirm', today);
   const correct = answers.filter((a) => isCorrect(course, a)).length;
   const total = answers.length;
   const need = Math.min(RULES.confirmPass, total);
   const passed = total > 0 && correct >= need;
   const prev = unitProgress(next, unitId);
-  if (prev.status !== 'passed') return { progress: next, correct, total, passed };
+  if (prev.status !== 'passed') return { progress: next, correct, total, passed, applied: false };
   next = passed
     ? withUnit(next, unitId, {
         status: 'mastered',
@@ -154,7 +165,7 @@ export function completeConfirm(course: Course, p: Progress, unitId: string, ans
         maintain: { stage: 0, due: addDays(today, RULES.maintainIntervals[0]) },
       })
     : withUnit(next, unitId, { status: 'learning', confirmDue: undefined });
-  return { progress: next, correct, total, passed };
+  return { progress: next, correct, total, passed, applied: true };
 }
 
 /**
@@ -167,7 +178,7 @@ export function completeMaintenance(
   unitId: string,
   answers: (Answer & { reviewKey?: string })[],
   today: DateStr,
-): CheckOutcome {
+): ReviewSetOutcome {
   let next = recordAnswers(course, p, answers, 'maintain', today);
   const correct = answers.filter((a) => isCorrect(course, a)).length;
   const total = answers.length;
@@ -175,10 +186,11 @@ export function completeMaintenance(
   const prev = unitProgress(next, unitId);
   // おさらいの日が来ていない単元は、全問正解でも先へ進めない。その日のおさらいを、別のタブでもう済ませたときに起きる
   // （2 つのタブで同じ復習を終えると、1 日に 2 段階進んでしまう）。間違えたときは、これまでどおり最初の間隔に戻す
-  if (passed && prev.maintain !== undefined && prev.maintain.due > today) return { progress: next, correct, total, passed };
+  if (passed && prev.maintain !== undefined && prev.maintain.due > today) return { progress: next, correct, total, passed, applied: false };
   const stage = passed ? Math.min((prev.maintain?.stage ?? 0) + 1, RULES.maintainIntervals.length - 1) : 0;
-  next = withUnit(next, unitId, { maintain: { stage, due: addDays(today, RULES.maintainIntervals[stage]!) } });
-  return { progress: next, correct, total, passed };
+  const nextInDays = RULES.maintainIntervals[stage]!;
+  next = withUnit(next, unitId, { maintain: { stage, due: addDays(today, nextInDays) } });
+  return { progress: next, correct, total, passed, applied: true, nextInDays };
 }
 
 export function markOpened(p: Progress, unitId: string): Progress {
