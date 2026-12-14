@@ -54,7 +54,8 @@ export function QuestionView({
   );
 }
 
-function Mark({ good }: { good: boolean }) {
+/** ○（正解・正しい）と ×（不正解・誤り）の印 */
+export function Mark({ good }: { good: boolean }) {
   return good ? (
     <svg className="verdict__mark" viewBox="0 0 34 34" aria-hidden="true">
       <circle cx="17" cy="17" r="12" fill="none" stroke="currentColor" strokeWidth="4" />
@@ -67,18 +68,19 @@ function Mark({ good }: { good: boolean }) {
 }
 
 /** 根拠（法令名＋条など）。根拠を持つ資格の問題にだけ、小さく添える */
-function Basis({ text }: { text: string | undefined }) {
+export function Basis({ text }: { text: string | undefined }) {
   return text ? <p className="basis">根拠: {text}</p> : null;
 }
 
 /** 答えたあとの解説。選んだ誤答が「どんな取り違えか」を最初に見せる */
-export function Feedback({ q, choice, headingRef }: { q: Question; choice: number | null; headingRef?: React.Ref<HTMLDivElement> }) {
+/** blankLabel: 答えを選ばなかったときの見出し。模試では「わからない」を選べないので、「未解答」にする */
+export function Feedback({ q, choice, headingRef, blankLabel = 'わからない → 解説を読もう' }: { q: Question; choice: number | null; headingRef?: React.Ref<HTMLDivElement>; blankLabel?: string }) {
   const good = choice === q.answer;
   return (
     <section className="feedback" aria-live="polite">
       <div className={`verdict ${good ? 'verdict--good' : 'verdict--bad'}`} tabIndex={-1} ref={headingRef}>
         <Mark good={good} />
-        {good ? '正解' : choice === null ? 'わからない → 解説を読もう' : '不正解'}
+        {good ? '正解' : choice === null ? blankLabel : '不正解'}
       </div>
       {!good && choice !== null ? (
         <div className="yours">

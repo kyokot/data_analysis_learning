@@ -275,7 +275,10 @@ export function validateUnitContent(
   // 要点
   const L = content.lesson;
   checkRich(`${file} › lesson.intro`, L.intro, issues);
-  L.points.forEach((p, i) => checkRich(`${file} › lesson.points[${i}]`, `${p.title}\n${p.body}`, issues));
+  L.points.forEach((p, i) => {
+    checkRich(`${file} › lesson.points[${i}]`, `${p.title}\n${p.body}`, issues);
+    checkFigure(`${file} › lesson.points[${i}].figure`, p.figure, issues);
+  });
   (L.formulas ?? []).forEach((f, i) => {
     const e = checkTex(f.tex, true);
     if (e) err(`lesson.formulas[${i}]`, `数式エラー: ${e}（tex には $ を付けずに書きます）`);
@@ -313,6 +316,11 @@ export function validateUnitContent(
     checkRich(`${file} › ${w}.explanation`, q.explanation, issues);
     if (q.choiceNotes.length !== q.choices.length) err(w, 'choiceNotes は choices と同じ数だけ書いてください');
     if (q.choiceBasis && q.choiceBasis.length !== q.choices.length) err(w, 'choiceBasis は choices と同じ数だけ書いてください');
+    if (q.statementSkip) {
+      if (q.statementSkip.some((n) => n >= q.choices.length)) err(w, `statementSkip に選択肢の範囲外の添字があります: ${q.statementSkip.join(', ')}`);
+      if (new Set(q.statementSkip).size !== q.statementSkip.length) err(w, 'statementSkip に同じ添字が複数あります');
+      if (q.statementSkip.length >= q.choices.length) err(w, 'statementSkip で、すべての選択肢を外すことはできません');
+    }
     q.choiceNotes.forEach((c, j) => checkRich(`${file} › ${w}.choiceNotes[${j}]`, c, issues));
     checkFigure(`${file} › ${w}.figure`, q.figure, issues);
     if (/上記|以上のすべて|いずれでもない|どれでもない/.test(q.choices.join(''))) {

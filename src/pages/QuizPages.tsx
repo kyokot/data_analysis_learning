@@ -1,14 +1,16 @@
 /** 確認テスト・今日の復習・補強ドリル */
 import { useRef, useState } from 'react';
 import { course } from '../content/index.ts';
-import { isSupportUnit, isVariant, lookup, RULES, unitProgress } from '../engine/model.ts';
+import { isSupportUnit, isVariant, lookup, RULES, statKey, unitProgress } from '../engine/model.ts';
 import { computeReadiness, latestMock, missedUnits, missingPrerequisites, doneUnitIds } from '../engine/planner.ts';
-import { completeCheck, completeConfirm, completeMaintenance, isCorrect, recordAnswer, type Answer, type CheckOutcome } from '../engine/progress.ts';
-import { buildReview, pickCheckQuestions, pickDrillQuestions } from '../engine/select.ts';
+import { completeCheck, completeConfirm, completeMaintenance, heldBackCount, isCorrect, recordAnswer, type Answer, type CheckOutcome, type ReviewSetOutcome } from '../engine/progress.ts';
+import { buildReview, pickCheckQuestions, pickDrillQuestions, reviewRng } from '../engine/select.ts';
+import { bumpReviewTurn, reviewTurn } from '../store/reviewTurn.ts';
 import { getProgress, update } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { QuizRunner, type QuizItem } from '../ui/Quiz.tsx';
+import { confirmResultNote, maintainResultNote, remainingResultNote, retryResultNote } from '../ui/reviewText.ts';
 import { Link } from '../ui/router.tsx';
 
 function Score({ correct, total }: { correct: number; total: number }) {
@@ -145,9 +147,25 @@ function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
 
 type ReviewItemView = QuizItem & { confirmUnit?: string; maintainUnit?: string; reviewKey?: string };
 
+interface SetResult {
+  unitId: string;
+  passed: boolean;
+  correct: number;
+  total: number;
+  applied: boolean;
+  nextInDays: number | undefined;
+}
+
 export function ReviewPage() {
   const today = useToday();
-  const [plan] = useState(() => buildReview(course, getProgress(), today, rng));
+  // 「今日」に出した問題数と同じ組み方になるよう、日付・記録・目印（store/reviewTurn.ts）から決まる乱数で組む
+  const [plan] = useState(() => {
+    const p0 = getProgress();
+    return buildReview(course, p0, today, reviewRng(p0, today, reviewTurn()));
+  });
+  // 1 問でも答えたら（解説を見たら）、目印を進める。途中でやめて開き直したときに、解説を読んだばかりの同じ問題を、同じ形で出さないため。
+  // 答えずに出ただけなら進めない（開いて出るだけで、「今日」の問題数が変わらないように）
+  const turnBumped = useRef(false);
   const [items] = useState<ReviewItemView[]>(() => [
     ...plan.confirms.flatMap((c) =>
       c.questions.map((q) => ({ question: q, unitId: c.unitId, confirmUnit: c.unitId, label: `定着チェック｜${course.units.get(c.unitId)?.title ?? ''}` })),
@@ -163,8 +181,9 @@ export function ReviewPage() {
     })),
   ]);
   const buffers = useRef<Record<string, (Answer & { reviewKey?: string })[]>>({});
-  const [confirmed, setConfirmed] = useState<{ unitId: string; passed: boolean; correct: number; total: number }[]>([]);
-  const [maintained, setMaintained] = useState<{ unitId: string; passed: boolean; correct: number; total: number }[]>([]);
+  // 定着チェック・おさらいを終えた単元の結果（applied と nextInDays は engine/progress.ts の ReviewSetOutcome）
+  const [confirmed, setConfirmed] = useState<SetResult[]>([]);
+  const [maintained, setMaintained] = useState<SetResult[]>([]);
   const [done, setDone] = useState<Answer[] | null>(null);
 
   if (items.length === 0) {
@@ -193,6 +212,10 @@ export function ReviewPage() {
           </div>
         }
         onAnswer={(i, a) => {
+          if (!turnBumped.current) {
+            turnBumped.current = true;
+            bumpReviewTurn();
+          }
           const it = items[i]!;
           if (it.confirmUnit || it.maintainUnit) {
             const kind = it.confirmUnit ? 'confirm' : 'maintain';
@@ -201,12 +224,12 @@ export function ReviewPage() {
             buf.push({ ...a, reviewKey: it.reviewKey });
             const size = items.filter((x) => (kind === 'confirm' ? x.confirmUnit : x.maintainUnit) === unitId).length;
             if (buf.length === size) {
-              let r: CheckOutcome | undefined;
+              let r: ReviewSetOutcome | undefined;
               update((p) => {
                 r = kind === 'confirm' ? completeConfirm(course, p, unitId, buf, today) : completeMaintenance(course, p, unitId, buf, today);
                 return r.progress;
               });
-              const row = r ? { unitId, passed: r.passed, correct: r.correct, total: r.total } : null;
+              const row: SetResult | null = r ? { unitId, passed: r.passed, correct: r.correct, total: r.total, applied: r.applied, nextInDays: r.nextInDays } : null;
               if (row) (kind === 'confirm' ? setConfirmed : setMaintained)((prev) => [...prev, row]);
             }
             return;
@@ -223,6 +246,17 @@ export function ReviewPage() {
 
   const retryAnswers = done.filter((_, i) => !items[i]?.confirmUnit && !items[i]?.maintainUnit);
   const retryRight = retryAnswers.filter((a) => isCorrect(course, a)).length;
+  // 出し直しに正解しても、明日また出る問題の数（同じ回の定着チェック・おさらいで、その問題を間違えていたとき）
+  const heldBack = heldBackCount(
+    getProgress(),
+    done.flatMap((a, i) => {
+      const it = items[i];
+      return it && !it.confirmUnit && !it.maintainUnit && isCorrect(course, a) ? [it.reviewKey ?? statKey(it.question.id)] : [];
+    }),
+  );
+  // 終えた時点で残っている復習。「今日」が次に出す復習と同じ組み方で数える（始めたときの持ち越しの数は、答えによって変わることがある）
+  const after = getProgress();
+  const leftNote = remainingResultNote(buildReview(course, after, today, reviewRng(after, today, reviewTurn())));
   return (
     <div className="stack stack--lg">
       <h1 className="page-title">復習の結果</h1>
@@ -234,9 +268,7 @@ export function ReviewPage() {
               <li key={c.unitId}>
                 <div className="step-list__body">
                   <Link to={{ name: 'unit', id: c.unitId }}>{course.units.get(c.unitId)?.title}</Link>
-                  <p className="small muted">
-                    {c.passed ? '日を空けても解けました。この単元は定着です。' : '今回は届きませんでした。学習中に戻します。教材を見直して、確認テストからやり直しましょう。'}
-                  </p>
+                  <p className="small muted">{confirmResultNote(c.passed, c.applied)}</p>
                 </div>
                 <span className={`chip ${c.passed ? 'chip--good' : 'chip--warn'} num`}>
                   {c.correct}/{c.total}
@@ -254,7 +286,7 @@ export function ReviewPage() {
               <li key={c.unitId}>
                 <div className="step-list__body">
                   <Link to={{ name: 'unit', id: c.unitId }}>{course.units.get(c.unitId)?.title}</Link>
-                  <p className="small muted">{c.passed ? '忘れていませんでした。次のおさらいは、もっと間を空けて出します。' : '少し忘れかけています。間違えた問題は明日また出し、おさらいの間隔も短くしました。'}</p>
+                  <p className="small muted">{maintainResultNote(c.passed, c.nextInDays)}</p>
                 </div>
                 <span className={`chip ${c.passed ? 'chip--good' : 'chip--warn'} num`}>
                   {c.correct}/{c.total}
@@ -268,10 +300,10 @@ export function ReviewPage() {
         <div className="card stack">
           <h2 className="section-title">間違えた問題の出し直し</h2>
           <Score correct={retryRight} total={retryAnswers.length} />
-          <p className="small muted">正解した問題は間隔を空けて（3日後・7日後）もう一度出ます。間違えた問題は明日また出ます。</p>
+          <p className="small muted">{retryResultNote(heldBack)}</p>
         </div>
       ) : null}
-      {plan.deferred > 0 ? <p className="notice">残り{plan.deferred}件の復習は、明日以降に回しました（1回の復習は{RULES.reviewCap}問までにしています）。</p> : null}
+      {leftNote !== '' ? <p className="notice">{leftNote}</p> : null}
       <Link to={{ name: 'home' }} className="btn btn--primary btn--block">
         次の一歩へ
       </Link>

@@ -117,7 +117,12 @@ export interface Pace {
   daysLeft?: number;
   /** 予定日に間に合わせるのに必要な 1 日あたりの分数（間に合っていれば undefined） */
   requiredPerDay?: number;
+  /** requiredPerDay が、1 日に学べる量の目安（PACE_LIMIT_PER_DAY）を超えている。予定日までに全部を終えるのは難しい */
+  overload?: boolean;
 }
+
+/** 1 日に学べる量の目安（分）。これを超えるペースが要るときは、「そのペースで間に合います」とは言わない */
+export const PACE_LIMIT_PER_DAY = 480;
 
 export function computePace(course: Course, p: Progress, today: DateStr): Pace {
   const goal = p.settings.goal;
@@ -131,7 +136,10 @@ export function computePace(course: Course, p: Progress, today: DateStr): Pace {
   if (p.settings.examDate) {
     const daysLeft = diffDays(today, p.settings.examDate);
     pace.daysLeft = daysLeft;
-    if (daysLeft > 0 && daysNeeded > daysLeft) pace.requiredPerDay = Math.ceil(remaining / daysLeft);
+    if (daysLeft > 0 && daysNeeded > daysLeft) {
+      pace.requiredPerDay = Math.ceil(remaining / daysLeft);
+      if (pace.requiredPerDay > PACE_LIMIT_PER_DAY) pace.overload = true;
+    }
   }
   return pace;
 }

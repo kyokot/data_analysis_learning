@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from './config.ts';
 import { course, qualification } from './content/index.ts';
-import { buildReview, reviewQuestionCount } from './engine/select.ts';
+import { buildReview, reviewQuestionCount, reviewRng } from './engine/select.ts';
+import { useReviewTurn } from './store/reviewTurn.ts';
 import { clearAway } from './engine/progress.ts';
 import { Home } from './pages/Home.tsx';
 import { AboutPage, DataPage, FiguresPage, GuidePage, LibraryPage } from './pages/LibraryPages.tsx';
@@ -10,15 +11,17 @@ import { ProgressPage } from './pages/ProgressPage.tsx';
 import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
 import { ScopePage } from './pages/ScopePage.tsx';
+import { StatementPage } from './pages/StatementPage.tsx';
+import { TablesPage } from './pages/TablesPage.tsx';
 import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
 import { ChooserPage } from './pages/ChooserPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { canSwitchQualification, useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
-import { rng, watchesVideo } from './ui/common.tsx';
+import { watchesVideo } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
-import { Link, navigate, useRoute, type Route } from './ui/router.tsx';
+import { FOCUS, Link, navigate, useRoute, useScrollRestore, type Route } from './ui/router.tsx';
 
 const ICONS: Record<string, ReactNode> = {
   home: <path d="M12 3v18M12 5h7l-2 3 2 3h-7M12 12H6l-2 2.5L6 17h6" />,
@@ -31,15 +34,12 @@ const ICONS: Record<string, ReactNode> = {
 
 const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] = [
   { key: 'home', label: '今日', to: { name: 'home' }, match: ['home', 'review'] },
-  { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill'] },
+  { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill', 'ox'] },
   { key: 'cards', label: 'カード', to: { name: 'cards' }, match: ['cards', 'flash'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
-  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope', 'switch'] },
+  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'tables', 'scope', 'switch'] },
 ];
-
-/** 問題を解いている間は、ナビを隠して集中できるようにする */
-const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'mockrun', 'flash'];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -55,6 +55,8 @@ function Page({ route }: { route: Route }) {
       return <ReviewPage />;
     case 'drill':
       return <DrillPage id={route.id} />;
+    case 'ox':
+      return <StatementPage id={route.id} />;
     case 'mock':
       return <MockHub />;
     case 'mockrun':
@@ -73,6 +75,8 @@ function Page({ route }: { route: Route }) {
       return <AboutPage />;
     case 'figures':
       return <FiguresPage />;
+    case 'tables':
+      return <TablesPage id={route.id} />;
     case 'scope':
       return <ScopePage />;
     case 'cards':
@@ -120,7 +124,7 @@ function AwaySheet({ route }: { route: Route }) {
         </p>
         <div className="row">
           {hasCheck ? (
-            <button type="button" className="btn btn--primary" onClick={() => { close(); navigate({ name: 'check', id: unit.id }); window.scrollTo(0, 0); }}>
+            <button type="button" className="btn btn--primary" onClick={() => { close(); navigate({ name: 'check', id: unit.id }); }}>
               確認テストへ
             </button>
           ) : null}
@@ -221,11 +225,11 @@ function App() {
   const today = useToday();
   const onboarded = p.settings.onboarded;
   const focus = FOCUS.includes(route.name);
-  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, rng)) : 0;
+  const turn = useReviewTurn();
+  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, reviewRng(p, today, turn))) : 0;
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [route.name, 'id' in route ? route.id : '']);
+  // 新しく開いたページは上から、「戻る」「進む」で来たページは前に見ていた位置から見せる（ルーター）
+  useScrollRestore(route);
 
   // 最初の設定の前でも開けるページ（「設定とバックアップ」は、別の端末のバックアップから始める人のため）
   const infoPage = ['about', 'guide', 'figures', 'scope', 'data', 'switch'].includes(route.name);
@@ -256,7 +260,7 @@ function App() {
             </nav>
           ) : null}
           {focus ? (
-            <Link to={route.name === 'mockrun' ? { name: 'mock' } : route.name === 'flash' ? { name: 'cards' } : { name: 'home' }} className="small" style={{ marginLeft: 'auto' }}>
+            <Link to={route.name === 'mockrun' ? { name: 'mock' } : route.name === 'flash' ? { name: 'cards' } : { name: 'home' }} className="small topbar__exit">
               {route.name === 'mockrun' ? '中断して戻る' : 'やめる'}
             </Link>
           ) : null}

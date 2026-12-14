@@ -12,6 +12,16 @@ export function seededRng(seed: number): Rng {
   };
 }
 
+/** 文字列から乱数の種を作る（FNV-1a）。同じ文字列なら、いつも同じ種 */
+export function hashSeed(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
 export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {

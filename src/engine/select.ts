@@ -3,9 +3,9 @@
  */
 import type { Grade, MockBlueprint, Question, Unit } from '../content/types.ts';
 import { GEN_PREFIX, makeQuestion, randomSeed, type QuestionGenerator } from '../generators/types.ts';
-import { RULES, isSupportUnit, type Course, type Progress } from './model.ts';
+import { RULES, isSupportUnit, retryShowsSameQuestion, type Course, type Progress } from './model.ts';
 import type { DateStr } from './dates.ts';
-import { shuffle, type Rng } from './rng.ts';
+import { hashSeed, seededRng, shuffle, type Rng } from './rng.ts';
 
 function seenCount(p: Progress, id: string): number {
   return p.questions[id]?.seen ?? 0;
@@ -78,8 +78,10 @@ export interface ReviewPlan {
   maintenance: { unitId: string; items: ReviewItem[] }[];
   /** 間違えた問題の出し直し（類題があれば類題） */
   retries: ReviewItem[];
-  /** 上限のため今日は出さずに持ち越す数 */
+  /** 上限のため今日は出さずに持ち越す数（単元と問題を足した数。0 かどうかを見るのに使う。画面には内訳を出す） */
   deferred: number;
+  /** 持ち越す分の内訳。定着チェック・おさらいは単元の数、出し直しは問題の数（単元 1 つは 2〜3 問になるので、1 つの数にまとめて見せない） */
+  deferredParts: { confirmUnits: number; maintainUnits: number; retries: number };
 }
 
 export function reviewQuestionCount(plan: ReviewPlan): number {
@@ -127,6 +129,22 @@ function pickMaintenanceItems(course: Course, p: Progress, unitId: string, rng: 
 }
 
 /**
+ * 今日の復習を組むときの乱数。同じ日・同じ記録なら、いつも同じ組み方になる。
+ * 「今日」の問題数、下のナビの数、実際に始まる復習は、それぞれ別に buildReview を呼ぶ。
+ * 定着チェック・おさらいにどの問題が入るかで出し直しの数が変わるので、乱数がばらばらだと、数が食い違う。
+ * 1 問でも解けば記録（見た回数の合計）が変わるので、次に組むときは別の並びになる。
+ * turn は、復習に取り組んだ回数の目印（store/reviewTurn.ts）。復習の 1 問目に答えたときに進む。
+ * 定着チェック・おさらいの答えは、その単元の分がそろうまで記録しないので、途中でやめると記録は変わらない。
+ * そのときも、目印が進んでいるので、開き直した復習は、乱数で決まる部分（同点のときの選び方、並び、類題の数値）が変わる。
+ * 開いて、答えずに出ただけなら、目印は進まない（次も同じ復習が出て、「今日」の数も変わらない）
+ */
+export function reviewRng(p: Progress, today: DateStr, turn = 0): Rng {
+  let seen = 0;
+  for (const s of Object.values(p.questions)) seen += s.seen;
+  return seededRng(hashSeed(`${today}|${seen}|${turn}`));
+}
+
+/**
  * 今日の復習（定着チェック → おさらい → 間違えた問題の出し直し）。上限を超える分は持ち越す。
  */
 export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rng): ReviewPlan {
@@ -151,9 +169,15 @@ export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rn
     .map((u) => ({ unitId: u.id, items: pickMaintenanceItems(course, p, u.id, rng).filter((it) => !inConfirm.has(it.question.id)) }))
     .filter((m) => m.items.length > 0);
   const used = inConfirm.size + maintenance.reduce((n, m) => n + m.items.length, 0);
+  // 定着チェック・おさらいに、出し直しの日が来ている問題そのものが入ったら、その回の出し直しからは外す（同じ問題を2回出さない）。
+  // そこで正解すれば出し直しは次の間隔へ進み、間違えれば翌日に出る（recordAnswer）。
+  // 類題で出し直す問題は、数値の違う別の問題なので外さない（外すと、終えた直後に、その類題だけの復習がまた出る）
+  const askedAsIs = new Set(
+    [...inConfirm, ...maintenance.flatMap((m) => m.items.map((it) => it.question.id))].filter((id) => retryShowsSameQuestion(course, id)),
+  );
 
   const due = Object.entries(p.questions)
-    .filter(([key, s]) => s.review && s.review.due <= today && !inConfirm.has(key))
+    .filter(([key, s]) => s.review && s.review.due <= today && !askedAsIs.has(key))
     .sort((a, b) => a[1].review!.due.localeCompare(b[1].review!.due) || a[0].localeCompare(b[0]));
   const room = Math.max(0, RULES.reviewCap - used);
   const retries: ReviewItem[] = [];
@@ -164,11 +188,17 @@ export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rn
     if (item) retries.push(item);
     else skipped++;
   }
+  const deferredParts = {
+    confirmUnits: dueConfirms.length - confirms.length,
+    maintainUnits: dueMaintain.length - maintenance.length,
+    retries: Math.max(0, due.length - skipped - retries.length),
+  };
   return {
     confirms,
     maintenance,
     retries,
-    deferred: Math.max(0, due.length - skipped - retries.length) + (dueConfirms.length - confirms.length) + (dueMaintain.length - maintenance.length),
+    deferred: deferredParts.confirmUnits + deferredParts.maintainUnits + deferredParts.retries,
+    deferredParts,
   };
 }
 

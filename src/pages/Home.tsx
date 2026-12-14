@@ -1,11 +1,16 @@
 import { useMemo } from 'react';
 import { course, qualification } from '../content/index.ts';
-import { diffDays, formatJa } from '../engine/dates.ts';
+import { diffDays } from '../engine/dates.ts';
 import { unitProgress } from '../engine/model.ts';
-import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
+import { blueprintFor, computePace, computeReadiness, doneUnitIds, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
+import { statementCount } from '../engine/statements.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
-import { hours, rng, watchesVideo } from '../ui/common.tsx';
-import { cardCounts, startedUnitIds } from '../engine/cards.ts';
+import { watchesVideo } from '../ui/common.tsx';
+import { reviewRng } from '../engine/select.ts';
+import { useReviewTurn } from '../store/reviewTurn.ts';
+import { paceLine } from '../ui/paceText.ts';
+import { deferredHomeNote } from '../ui/reviewText.ts';
+import { cardCounts, startedUnitIds, todayCardCount } from '../engine/cards.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link, type Route } from '../ui/router.tsx';
 import { goalLabel, goalTitle, mockName, passWording, ratioJa, routeGrades } from '../ui/wording.ts';
@@ -31,7 +36,7 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
       return {
         eyebrow: '復習',
         title: `今日の復習（${step.questions}問）`,
-        body: `${parts.join('／')}。忘れかけた頃に思い出すのが、いちばん記憶に残ります。${step.plan.deferred > 0 ? `残り${step.plan.deferred}件は明日以降に回します。` : ''}`,
+        body: `${parts.join('／')}。忘れかけた頃に思い出すのが、いちばん記憶に残ります。${deferredHomeNote(step.plan)}`,
         cta: '復習を始める',
         to: { name: 'review' },
       };
@@ -115,7 +120,9 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
 export function Home() {
   const p = useProgress();
   const today = useToday();
-  const steps = useMemo(() => planToday(course, p, today, rng), [p, today]);
+  // 復習の組み方は、日付・記録・目印で決まる（下のナビ・ルート・実際の復習と同じ組み方になる）
+  const turn = useReviewTurn();
+  const steps = useMemo(() => planToday(course, p, today, reviewRng(p, today, turn)), [p, today, turn]);
   const pace = useMemo(() => computePace(course, p, today), [p, today]);
   const ready = useMemo(() => computeReadiness(course, p), [p]);
   const first = describe(steps[0]!, p, ready);
@@ -124,14 +131,7 @@ export function Home() {
   const todayLog = p.days[today];
   const needBackup = ready.done > 0 && (!p.lastBackupOn || diffDays(p.lastBackupOn, today) > 14);
 
-  let paceText: string;
-  // 教材ができていない単元が残る資格（作成中）では、終わる日の見込みは出さず、いま学べる単元の数を伝える
-  if (ready.available < ready.total) paceText = `教材を作っているところです。いま学べるのは、${ready.total}単元のうち${ready.available}単元です。`;
-  else if (pace.remainingMinutes === 0) paceText = '学習ルートを最後まで進みました。';
-  else if (pace.daysLeft !== undefined && pace.daysLeft <= 0) paceText = `残りの学習は${hours(pace.remainingMinutes)}。受験予定日を過ぎています（資料室で変更できます）。`;
-  else if (pace.requiredPerDay) paceText = `受験予定日まであと${pace.daysLeft}日。残り${hours(pace.remainingMinutes)}なので、1日${pace.requiredPerDay}分のペースで間に合います。`;
-  else if (pace.daysLeft !== undefined) paceText = `受験予定日まであと${pace.daysLeft}日。今のペース（1日${p.settings.minutesPerDay}分）なら${formatJa(pace.finishOn)}ごろに終わります。`;
-  else paceText = `残りの学習は${hours(pace.remainingMinutes)}。1日${p.settings.minutesPerDay}分のペースなら${formatJa(pace.finishOn)}ごろに終わります。`;
+  const paceText = paceLine(pace, ready, p.settings.minutesPerDay);
 
   return (
     <div className="stack stack--lg">
@@ -158,6 +158,7 @@ export function Home() {
       </section>
 
       <CardsNudge />
+      <StatementsNudge />
 
       {rest.length > 0 ? (
         <section className="card stack" aria-labelledby="after-step">
@@ -213,13 +214,33 @@ export function Home() {
   );
 }
 
+/** 一問一答（○×）への入口。確認テストに合格した単元に、出せる記述があるときだけ出す */
+function StatementsNudge() {
+  const p = useProgress();
+  const n = useMemo(() => doneUnitIds(course, p).reduce((sum, id) => sum + statementCount(course, id), 0), [p]);
+  if (n === 0) return null;
+  return (
+    <Link to={{ name: 'ox' }} className="card row row--between" style={{ textDecoration: 'none', color: 'inherit' }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <p className="eyebrow">スキマ時間に</p>
+        <p style={{ fontWeight: 700 }}>一問一答（○×）</p>
+        <p className="small muted">合格した単元の問題の選択肢を、1つずつ「正しいか、誤りか」で確かめる（1回10問）。</p>
+      </div>
+      <span className="btn" style={{ minHeight: 44, padding: '6px 14px' }}>
+        解く
+      </span>
+    </Link>
+  );
+}
+
 /** スキマ時間の暗記カードへの入口 */
 function CardsNudge() {
   const p = useProgress();
   const today = useToday();
   const c = cardCounts(course, p, startedUnitIds(course, p), today);
   if (c.total === 0) return null;
-  const n = c.due + Math.min(c.fresh, 8);
+  // 暗記カードのページの「今日のカード」と同じ枚数
+  const n = todayCardCount(course, p, today);
   return (
     <Link to={{ name: 'cards' }} className="card row row--between" style={{ textDecoration: 'none', color: 'inherit' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -227,7 +248,7 @@ function CardsNudge() {
         <p style={{ fontWeight: 700 }}>暗記カード{n > 0 ? `（今日 ${n}枚）` : ''}</p>
         <p className="small muted">読む時間がないときは、カードをめくるか流し見で。</p>
       </div>
-      <span className="btn" style={{ minHeight: 40, padding: '6px 14px' }}>
+      <span className="btn" style={{ minHeight: 44, padding: '6px 14px' }}>
         めくる
       </span>
     </Link>

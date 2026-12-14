@@ -5,6 +5,8 @@ import { formatJa } from '../engine/dates.ts';
 import { isSupportUnit, RULES, unitProgress } from '../engine/model.ts';
 import { missingPrerequisites, pendingRefreshers } from '../engine/planner.ts';
 import { markVisited } from '../engine/progress.ts';
+import { statementCount } from '../engine/statements.ts';
+import { unitTables } from '../engine/tables.ts';
 import { update, useProgress } from '../store/store.ts';
 import { linksFor, provider, stageOf, StatusChip, typeLabel, watchesVideo } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
@@ -87,6 +89,8 @@ export function UnitPage({ id }: { id: string }) {
   const L = content?.lesson;
   const practiceCount = content?.questions.filter((q) => q.pool === 'practice').length ?? 0;
   const gens = course.generatorsByUnit.get(id) ?? [];
+  /** 一問一答（○×）で出せる記述の数。形の合う問題が無い単元・資格では 0 */
+  const oxCount = statementCount(course, id);
   const lawAsOf = lawAsOfText(qualification);
   // 見出しの上の一言: ステージの名前と、補習か、どの級の範囲か（級が 1 つだけの資格では、級は書かない）
   const eyebrow = [stage?.title, support ? '補習' : hasGoalChoice(qualification) ? `${goalLabel(qualification, unit.grade)}の範囲` : undefined].filter(Boolean).join('・');
@@ -211,6 +215,7 @@ export function UnitPage({ id }: { id: string }) {
                     <Inline text={pt.title} />
                   </h3>
                   <Rich text={pt.body} />
+                  {pt.figure ? <FigureView figure={pt.figure} /> : null}
                 </li>
               ))}
             </ul>
@@ -221,6 +226,12 @@ export function UnitPage({ id }: { id: string }) {
                 {f.note ? <Rich text={f.note} className="small" /> : null}
               </div>
             ))}
+            {unitTables(course, id).length > 0 ? (
+              <p className="small">
+                <Link to={{ name: 'tables', id }}>整理の表の一覧</Link>
+                <span className="muted">　ほかの単元の表と並べて見返す</span>
+              </p>
+            ) : null}
             {course.decks.get(id)?.length ? (
               <p className="small">
                 <Link to={{ name: 'cards', id }}>この単元の暗記カード（{course.decks.get(id)!.length}枚）</Link>
@@ -299,6 +310,12 @@ export function UnitPage({ id }: { id: string }) {
             <p>
               <Link to={{ name: 'drill', id }}>{gens.length ? 'この単元の問題を続けて解く（類題は数値が毎回変わる）' : 'この単元の問題を続けて解く'}</Link>
               <span className="small muted">（合否には関係しない練習）</span>
+            </p>
+          ) : null}
+          {oxCount > 0 ? (
+            <p>
+              <Link to={{ name: 'ox', id }}>一問一答（○×）で、選択肢を1つずつ確かめる</Link>
+              <span className="small muted">（この単元の問題の選択肢{oxCount}個から。正しいか誤りかを答える練習）</span>
             </p>
           ) : null}
           {practice.length > 0 ? (

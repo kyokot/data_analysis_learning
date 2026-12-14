@@ -248,7 +248,8 @@ export type Figure = SingleFigure | PanelsFigure;
 export interface Lesson {
   /** この単元を学ぶ理由・全体像（1〜2文） */
   intro: RichText;
-  points: { title: string; body: RichText }[];
+  /** figure は、その要点の内容を並べ直した整理の表など（任意）。本文に無い内容を足さない */
+  points: { title: string; body: RichText; figure?: Figure }[];
   formulas?: { name: string; tex: string; note?: RichText }[];
   example: {
     problem: RichText;
@@ -294,6 +295,12 @@ export interface Question {
   choiceBasis?: string[];
   /** 問題全体の根拠（法令名＋条など） */
   basis?: string;
+  /**
+   * 一問一答（○×）に出さない選択肢の添字（0 始まり）。
+   * 4 択ではほかの選択肢と比べて誤りと分かるが、1 つだけ読むと字面では正しいとも読める記述に使う
+   * （例: 正しくは「2週間以内」なのに「30日以内に届け出なければならない」と書いた誤りの選択肢）。
+   */
+  statementSkip?: number[];
 }
 
 export interface UnitContent {
