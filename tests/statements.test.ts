@@ -37,6 +37,12 @@ describe('一問一答に使える問題の見分け', () => {
     expect(statementPolarity(q({ id: 'a' }))).toBe('correct');
     expect(statementPolarity(q({ id: 'b', stem: '次の記述のうち、民法の規定によれば、**誤っている**ものはどれか。' }))).toBe('incorrect');
   });
+  it('「最も適当なものはどれか」は correct、「最も不適当なものはどれか」は incorrect（土地・建物の問題の問い方）', () => {
+    expect(statementPolarity(q({ id: 'a', stem: '扇状地に関する次の記述のうち、最も**適当**なものはどれか。' }))).toBe('correct');
+    expect(statementPolarity(q({ id: 'b', stem: '扇状地に関する次の記述のうち、最も**不適当**なものはどれか。' }))).toBe('incorrect');
+    // 個数を問う形は使わない
+    expect(statementPolarity(q({ id: 'c', stem: '次の記述ア〜エのうち、**適当**なものはいくつあるか。' }))).toBeNull();
+  });
   it('問いのあとに「なお、…ものとする。」が続いても使える', () => {
     expect(statementPolarity(q({ id: 'a', stem: '次の記述のうち、**正しい**ものはどれか。なお、Bは宅地建物取引業者ではないものとする。' }))).toBe('correct');
   });
@@ -51,7 +57,9 @@ describe('一問一答に使える問題の見分け', () => {
   it('太字の問いが無い・2 つある問題は使わない', () => {
     expect(statementPolarity(q({ id: 'a', stem: '次の記述のうち、正しいものはどれか。' }))).toBeNull();
     expect(statementPolarity(q({ id: 'b', stem: '**正しい**ものはどれか。また、**誤っている**ものはどれか。' }))).toBeNull();
-    expect(statementPolarity(q({ id: 'c', stem: '最も**適当**なものはどれか。' }))).toBeNull();
+    // 「当たらないものはどれか」「必要があるものはどれか」などの形は、まだ使わない
+    expect(statementPolarity(q({ id: 'c', stem: '宅地建物取引業に**当たらない**ものはどれか。' }))).toBeNull();
+    expect(statementPolarity(q({ id: 'd', stem: '許可を受ける**必要がある**ものはどれか。' }))).toBeNull();
   });
 });
 
@@ -103,6 +111,12 @@ describe('記述の前に出す問題文', () => {
   it('「〜の規定によれば、」が間に無いときは、「次の記述は、」の読点を重ねない', () => {
     expect(statementPrompt('印紙税に関する次の記述のうち、**誤っている**ものはどれか。')).toBe('印紙税に関する次の記述は**正しいか、誤りか**。');
   });
+  it('「最も適当／不適当なものはどれか」も、「正しいか、誤りか」にする（「最も」は残さない）', () => {
+    expect(statementPrompt('地形の区分と定義に関する次の記述のうち、地形調査作業規程準則によれば、最も**適当**なものはどれか。')).toBe(
+      '地形の区分と定義に関する次の記述は、地形調査作業規程準則によれば、**正しいか、誤りか**。',
+    );
+    expect(statementPrompt('扇状地に関する次の記述のうち、最も**不適当**なものはどれか。')).toBe('扇状地に関する次の記述は**正しいか、誤りか**。');
+  });
   it('出す記述は 1 つなので、前提の「各記述」は「この記述」にする', () => {
     expect(statementPrompt('免許に関する次の記述のうち、宅地建物取引業法の規定によれば、**正しい**ものはどれか。なお、各記述に書かれた事情のほかに、免許を受けられない理由はないものとする。')).toBe(
       '免許に関する次の記述は、宅地建物取引業法の規定によれば、**正しいか、誤りか**。なお、この記述に書かれた事情のほかに、免許を受けられない理由はないものとする。',
@@ -117,6 +131,14 @@ describe('記述ごとの解説', () => {
   it('4 択の問題としての言い方「（これが正答）」を取る', () => {
     const [s] = questionStatements(q({ id: 'a', answer: 0, stem: '次の記述のうち、**誤っている**ものはどれか。', choiceNotes: ['誤り（これが正答）。理由はこうである。', '正しい記述。', '正しい記述。', '正しい記述。'] }), 'u1');
     expect(statementNote(s!)).toBe('誤り。理由はこうである。');
+  });
+  it('「適当・不適当」の書き出しは、画面の「正しい・誤り」に合わせる', () => {
+    const notes = ['不適当（これが正答）。扇央部は氾濫が起こりやすい。', '適当な記述。砂礫の堆積地である。', '適当な記述。浸水するおそれがある。', '適当な記述。不適当な点はない。'];
+    const s = questionStatements(q({ id: 'a', answer: 0, stem: '扇状地に関する次の記述のうち、最も**不適当**なものはどれか。', choiceNotes: notes }), 'u1');
+    expect(s.map((x) => x.truth)).toEqual([false, true, true, true]);
+    expect(s.map(statementNote)).toEqual(['誤り。扇央部は氾濫が起こりやすい。', '正しい記述。砂礫の堆積地である。', '正しい記述。浸水するおそれがある。', '正しい記述。不適当な点はない。']);
+    const [t] = questionStatements(q({ id: 'b', answer: 0, stem: '次の記述のうち、最も**適当**なものはどれか。', choiceNotes: ['適当。そのとおり。', 'x', 'y', 'z'] }), 'u1');
+    expect(statementNote(t!)).toBe('正しい。そのとおり。');
   });
 });
 
@@ -266,6 +288,7 @@ describe.each(qualificationIds())('content/%s の一問一答', (id) => {
       expect(prompt, s.question.id).toContain('次の記述は');
       expect(prompt, s.question.id).toContain('**正しいか、誤りか**。');
       expect(prompt, s.question.id).not.toContain('ものはどれか');
+      expect(prompt, s.question.id).not.toContain('最も**');
       expect(prompt, s.question.id).not.toContain('、、');
       // 1 つの記述に合わない言い方が残っていない
       expect(prompt, s.question.id).not.toContain('記述として、次の記述は');
@@ -276,9 +299,10 @@ describe.each(qualificationIds())('content/%s の一問一答', (id) => {
     }
   });
   it('選択肢ごとの解説の書き出しが、決めた正誤と食い違わない', () => {
-    // 解説が「正しい」で始まる記述は ○、「誤り」で始まる記述は × のはず
+    // 解説が「正しい」で始まる記述は ○、「誤り」で始まる記述は × のはず（画面に出す形の解説で見る）
     for (const s of all) {
-      const note = s.question.choiceNotes[s.index] ?? '';
+      const note = statementNote(s);
+      expect(note, s.key).not.toMatch(/^(不適当|適当)/);
       if (note.startsWith('正しい')) expect(s.truth, s.key).toBe(true);
       if (note.startsWith('誤り')) expect(s.truth, s.key).toBe(false);
       // ○ の記述の解説は、必ず「正しい」で始まる（× の記述の解説は、取り違えの説明から始まることがある）
@@ -292,8 +316,8 @@ describe('宅建の一問一答', () => {
   const course = buildCourse(bundle.curriculum as Curriculum, Object.values(bundle.units) as UnitContent[], bundle.resources as ResourceCatalog);
   const counts = course.curriculum.units.map((u) => statementCount(course, u.id));
 
-  it('ほとんどの単元で、一問一答ができる', () => {
-    expect(counts.filter((n) => n > 0).length).toBeGreaterThanOrEqual(50);
+  it('すべての単元で、一問一答ができる', () => {
+    expect(counts.filter((n) => n >= 10).length).toBe(course.curriculum.units.length);
     expect(counts.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1000);
   });
   it('どの単元でも、10 問の出題を何回くり返しても、同じ記述が重ならず、○ と × がかたよらず、同じ問題の記述が続かない', () => {

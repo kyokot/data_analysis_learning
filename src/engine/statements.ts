@@ -4,6 +4,8 @@
  * 新しい問題は作らない。使うのは、問題文が「**正しい**ものはどれか。」か「**誤っている**ものはどれか。」で、
  * 選択肢がどれも 1 つの文（「。」で終わる）になっている問題だけ。その形なら、選択肢の正誤は正答から決まる
  * （「正しいものはどれか」なら正答だけが正しく、「誤っているものはどれか」なら正答だけが誤り）。
+ * 「最も**適当**なものはどれか。」「最も**不適当**なものはどれか。」（土地・建物の問題の問い方）も、同じに扱う
+ * （適当 = 正しい、不適当 = 誤り）。
  * 個数を問う問題・組合せの問題・数や語句を選ぶ問題は、この形にならないので使わない。
  *
  * 模試専用の問題（pool: exam）は、初見の実力を測るために取り置くので、ここでも使わない。
@@ -29,7 +31,9 @@ export interface Statement {
   truth: boolean;
 }
 
-const POLAR = /\*\*(正しい|誤っている)\*\*ものはどれか。/g;
+/** 問いの部分（「**正しい**ものはどれか。」「最も**不適当**なものはどれか。」） */
+const ASK = '(?:最も)?\\*\\*(正しい|誤っている|適当|不適当)\\*\\*な?ものはどれか。';
+const POLAR = new RegExp(ASK, 'g');
 /** 個数・組合せを問う問題は、選択肢が記述そのものではない */
 const NOT_STATEMENTS = /いくつ|組合せ|組み合わせ/;
 
@@ -40,7 +44,8 @@ export function statementPolarity(q: Question): Polarity | null {
   if (NOT_STATEMENTS.test(q.stem)) return null;
   if (q.choices.length < 2 || q.choiceNotes.length !== q.choices.length) return null;
   if (!q.choices.every((c) => c.trimEnd().endsWith('。'))) return null;
-  return found[0]![1] === '正しい' ? 'correct' : 'incorrect';
+  const word = found[0]![1];
+  return word === '正しい' || word === '適当' ? 'correct' : 'incorrect';
 }
 
 /** 1 つの問題から作れる記述（使えない問題なら空） */
@@ -101,9 +106,9 @@ function reword(stem: string): string {
   }
   return (
     stem
-      .replace(/(について|に関)(?:の|する)記述として(?=、?\*\*(?:正しい|誤っている)\*\*ものはどれか。)/, (_m, head: string) => (head === 'について' ? 'について' : 'に関して'))
+      .replace(new RegExp(`(について|に関)(?:の|する)記述として(?=、?${ASK})`), (_m, head: string) => (head === 'について' ? 'について' : 'に関して'))
       // 「…ことができるものとして、」の「もの」は選択肢を指すので、1 つの記述には合わない
-      .replace(/ことができるものとして、(?=[^。]*\*\*(?:正しい|誤っている)\*\*ものはどれか。)/, 'ことができるかについて、')
+      .replace(new RegExp(`ことができるものとして、(?=[^。]*${ASK})`), 'ことができるかについて、')
       .replace(POLAR, (_m, _w, offset: number, whole: string) => `${whole[offset - 1] === '、' ? '' : '、'}次の記述は**正しいか、誤りか**。`)
   );
 }
@@ -111,9 +116,14 @@ function reword(stem: string): string {
 /**
  * 記述ごとの解説。選択肢ごとの一言（choiceNotes）をそのまま使うが、
  * 4 択の問題としての言い方「（これが正答）」は、一問一答では意味が通らないので取る。
+ * 「最も適当／不適当なものはどれか」の問題の書き出し（適当・不適当）は、画面の「正しい・誤り」に合わせる。
  */
 export function statementNote(s: Statement): string {
-  return (s.question.choiceNotes[s.index] ?? '').replace('（これが正答）', '');
+  return (s.question.choiceNotes[s.index] ?? '')
+    .replace('（これが正答）', '')
+    .replace(/^不適当。/, '誤り。')
+    .replace(/^適当な記述。/, '正しい記述。')
+    .replace(/^適当。/, '正しい。');
 }
 
 /**
