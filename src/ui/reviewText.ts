@@ -66,7 +66,8 @@ export function confirmResultNote(passed: boolean, applied: boolean): string {
 /**
  * 復習の結果に出す、おさらいの一文。nextInDays は、次のおさらいまでの日数。
  * 予定を変えなかったとき（その日のおさらいを、もう済ませていた）は undefined で、そのときは次の予定を書かない。
- * 間隔は日数で書く（いちばん長い間隔まで進んだあとは、全問正解でも間隔は延びないので、「もっと間を空けて」とは書かない）
+ * 間隔は日数で書く（いちばん長い間隔まで進んだあとは、全問正解でも間隔は延びないので、「もっと間を空けて」とは書かない）。
+ * 間違えたときは、いつも予定を書き直すので（completeMaintenance）、「間違えた・日数なし」の文は、いまの画面からは出ない（備え）
  */
 export function maintainResultNote(passed: boolean, nextInDays?: number): string {
   if (nextInDays === undefined) {

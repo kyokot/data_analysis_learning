@@ -841,6 +841,8 @@ describe('定着後のおさらい', () => {
     // 合格 → 不合格: 定着のまま。間違えた問題は、明日の出し直しに入る
     const ok = completeConfirm(course, passed, 'a1', right, day1);
     expect(ok).toMatchObject({ passed: true, applied: true });
+    // 定着チェックは、おさらいの日数を返さない（日数を返すのは completeMaintenance だけ）
+    expect(ok.nextInDays).toBeUndefined();
     const again = completeConfirm(course, ok.progress, 'a1', wrong, day1);
     expect(again).toMatchObject({ passed: false, applied: false });
     expect(unitProgress(again.progress, 'a1')).toMatchObject({ status: 'mastered', maintain: { stage: 0, due: addDays(day1, 14) } });
@@ -848,6 +850,7 @@ describe('定着後のおさらい', () => {
     // 不合格 → 合格: 学習中のまま
     const ng = completeConfirm(course, passed, 'a1', wrong, day1);
     expect(ng).toMatchObject({ passed: false, applied: true });
+    expect(ng.nextInDays).toBeUndefined();
     const after = completeConfirm(course, ng.progress, 'a1', right, day1);
     expect(after).toMatchObject({ passed: true, applied: false });
     expect(unitProgress(after.progress, 'a1').status).toBe('learning');
