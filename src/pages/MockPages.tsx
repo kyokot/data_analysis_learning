@@ -39,7 +39,6 @@ export function MockHub() {
     const paper = buildMock(course, getProgress(), bp, rng);
     update((prev) => startMock(prev, grade, paper, bp.minutes, Date.now()));
     navigate({ name: 'mockrun' });
-    window.scrollTo(0, 0);
   };
 
   return (

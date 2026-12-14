@@ -20,7 +20,7 @@ import { canSwitchQualification, useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
 import { rng, watchesVideo } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
-import { Link, navigate, useRoute, type Route } from './ui/router.tsx';
+import { FOCUS, Link, navigate, useRoute, useScrollRestore, type Route } from './ui/router.tsx';
 
 const ICONS: Record<string, ReactNode> = {
   home: <path d="M12 3v18M12 5h7l-2 3 2 3h-7M12 12H6l-2 2.5L6 17h6" />,
@@ -39,9 +39,6 @@ const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] =
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
   { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'tables', 'scope', 'switch'] },
 ];
-
-/** 問題を解いている間は、ナビを隠して集中できるようにする */
-const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'ox', 'mockrun', 'flash'];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -126,7 +123,7 @@ function AwaySheet({ route }: { route: Route }) {
         </p>
         <div className="row">
           {hasCheck ? (
-            <button type="button" className="btn btn--primary" onClick={() => { close(); navigate({ name: 'check', id: unit.id }); window.scrollTo(0, 0); }}>
+            <button type="button" className="btn btn--primary" onClick={() => { close(); navigate({ name: 'check', id: unit.id }); }}>
               確認テストへ
             </button>
           ) : null}
@@ -229,9 +226,8 @@ function App() {
   const focus = FOCUS.includes(route.name);
   const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, rng)) : 0;
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [route.name, 'id' in route ? route.id : '']);
+  // 新しく開いたページは上から、「戻る」「進む」で来たページは前に見ていた位置から見せる（ルーター）
+  useScrollRestore(route);
 
   // 最初の設定の前でも開けるページ（「設定とバックアップ」は、別の端末のバックアップから始める人のため）
   const infoPage = ['about', 'guide', 'figures', 'scope', 'data', 'switch'].includes(route.name);

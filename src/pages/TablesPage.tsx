@@ -8,12 +8,12 @@ import { course, qualification } from '../content/index.ts';
 import { locateTables, stageTables } from '../engine/tables.ts';
 import { FigureView } from '../ui/figures/Figure.tsx';
 import { Inline } from '../ui/RichText.tsx';
-import { Link, navigate } from '../ui/router.tsx';
+import { cameBack, Link, navigate } from '../ui/router.tsx';
 import { lawAsOfText } from '../ui/wording.ts';
 
 /** 単元の見出しまで動かし、フォーカスも移す（キーボードと読み上げで、続きがその単元から始まるように） */
 function jumpTo(unitId: string): void {
-  const heading = document.getElementById(`tables-${unitId}`);
+  const heading = document.getElementById(`tblunit-${unitId}`);
   if (!heading) return;
   heading.scrollIntoView({ block: 'start' });
   heading.focus({ preventScroll: true });
@@ -25,12 +25,9 @@ export function TablesPage({ id }: { id?: string }) {
   const { group: current, unitId: target } = locateTables(groups, id);
   const lawAsOf = lawAsOfText(qualification);
 
-  // 単元のページから来たときは、その単元の表まで動かす。
-  // ページを開いた直後に、App がスクロールを上に戻すので、そのあと（次の描画の前）に動かす
+  // 単元のページから来たときは、その単元の表まで動かす（「戻る」「進む」で来たときは、前に見ていた位置に戻るので動かさない）
   useEffect(() => {
-    if (!target) return;
-    const handle = requestAnimationFrame(() => jumpTo(target));
-    return () => cancelAnimationFrame(handle);
+    if (target && !cameBack()) jumpTo(target);
   }, [target]);
 
   if (!current) {
@@ -86,8 +83,8 @@ export function TablesPage({ id }: { id?: string }) {
       ) : null}
 
       {current.units.map(({ unit, tables }) => (
-        <section key={unit.id} className="stack tables-unit" aria-labelledby={`tables-${unit.id}`} data-unit={unit.id}>
-          <h2 className="section-title" id={`tables-${unit.id}`} tabIndex={-1}>
+        <section key={unit.id} className="stack tables-unit" aria-labelledby={`tblunit-${unit.id}`} data-unit={unit.id}>
+          <h2 className="section-title" id={`tblunit-${unit.id}`} tabIndex={-1}>
             {unit.title}
           </h2>
           <ul className="points">

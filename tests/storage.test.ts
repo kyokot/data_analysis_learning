@@ -19,7 +19,10 @@ const env = vi.hoisted(() => {
   const handlers = new Map<string, Set<(e: unknown) => void>>();
   const window = {
     location: { hash: '' },
-    history: { replaceState: () => {} },
+    history: { state: null, replaceState: () => {} },
+    // ルーターは、ページを開くたびにスクロール位置を覚えて戻す（src/ui/scrollMemory.ts）。ここでは位置は使わない
+    scrollY: 0,
+    scrollTo: () => {},
     addEventListener: (type: string, fn: (e: unknown) => void) => void (handlers.get(type) ?? handlers.set(type, new Set()).get(type)!).add(fn),
     removeEventListener: (type: string, fn: (e: unknown) => void) => void handlers.get(type)?.delete(fn),
     dispatchEvent: (e: { type: string }) => {

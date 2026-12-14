@@ -9,7 +9,7 @@ import { update, useProgress } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { Rich } from '../ui/RichText.tsx';
-import { Link, navigate } from '../ui/router.tsx';
+import { cameBack, Link, navigate } from '../ui/router.tsx';
 import { speak, speechAvailable, stopSpeaking } from '../ui/speech.ts';
 import { cardTopics, goalLabel, hasGoalChoice } from '../ui/wording.ts';
 
@@ -75,11 +75,11 @@ export function CardsHub({ unitId }: { unitId?: string }) {
     if (cards.length === 0) return;
     pending = { cards, label, prefs, qualificationId: qualification.id };
     navigate({ name: 'flash' });
-    window.scrollTo(0, 0);
   };
 
+  // 単元のページから来たときは、その単元の束まで動かす（「戻る」「進む」で来たときは、前に見ていた位置に戻るので動かさない）
   useEffect(() => {
-    if (unitId) document.getElementById(`deck-${unitId}`)?.scrollIntoView({ block: 'center' });
+    if (unitId && !cameBack()) document.getElementById(`deck-${unitId}`)?.scrollIntoView({ block: 'center' });
   }, [unitId]);
 
   // 覚えるものの言い方は、資格ごとに変えられる（法律の試験に「公式」は合わない）
