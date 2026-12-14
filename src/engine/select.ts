@@ -78,8 +78,10 @@ export interface ReviewPlan {
   maintenance: { unitId: string; items: ReviewItem[] }[];
   /** 間違えた問題の出し直し（類題があれば類題） */
   retries: ReviewItem[];
-  /** 上限のため今日は出さずに持ち越す数 */
+  /** 上限のため今日は出さずに持ち越す数（単元と問題を足した数。0 かどうかを見るのに使う。画面には内訳を出す） */
   deferred: number;
+  /** 持ち越す分の内訳。定着チェック・おさらいは単元の数、出し直しは問題の数（単元 1 つは 2〜3 問になるので、1 つの数にまとめて見せない） */
+  deferredParts: { confirmUnits: number; maintainUnits: number; retries: number };
 }
 
 export function reviewQuestionCount(plan: ReviewPlan): number {
@@ -183,11 +185,17 @@ export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rn
     if (item) retries.push(item);
     else skipped++;
   }
+  const deferredParts = {
+    confirmUnits: dueConfirms.length - confirms.length,
+    maintainUnits: dueMaintain.length - maintenance.length,
+    retries: Math.max(0, due.length - skipped - retries.length),
+  };
   return {
     confirms,
     maintenance,
     retries,
-    deferred: Math.max(0, due.length - skipped - retries.length) + (dueConfirms.length - confirms.length) + (dueMaintain.length - maintenance.length),
+    deferred: deferredParts.confirmUnits + deferredParts.maintainUnits + deferredParts.retries,
+    deferredParts,
   };
 }
 

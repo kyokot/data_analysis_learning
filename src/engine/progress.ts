@@ -239,6 +239,19 @@ export function abandonMock(p: Progress): Progress {
 
 
 /**
+ * 復習の結果で、出し直しに正解したのに、明日また出る問題の数。
+ * correctRetryKeys は、その回の「間違えた問題の出し直し」で正解した問題の、復習のキー（類題なら、もとの問題かジェネレーターのキー）。
+ *
+ * 同じ回の定着チェック・おさらいで間違えた問題は、翌日の出し直しに入り直す（1 段目・翌日）。そのあと同じ回で、
+ * その出し直し（そのもの、または類題）に正解しても、出す日が来ていないので進めない（recordAnswer）。
+ * だから、正解したのに 1 段目のまま残っているキーが、それにあたる。
+ * 正解して進んだ問題は 2 段目以上になるか、出し直しが終わっている（review が無い）
+ */
+export function heldBackCount(after: Progress, correctRetryKeys: readonly string[]): number {
+  return correctRetryKeys.filter((key) => after.questions[key]?.review?.stage === 0).length;
+}
+
+/**
  * 模試を開き直したときに見せる問題の番号（0 始まり）。
  * 同じ模試で直前に見ていた番号（remembered）があればそこ、無ければ（再読み込みのあとなど）まだ答えていない最初の問題。
  * 全部答えてあれば 1 問目

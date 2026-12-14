@@ -7,7 +7,7 @@ import { mockAvailable } from '../engine/select.ts';
 import { useProgress } from '../store/store.ts';
 import { StatusChip } from '../ui/common.tsx';
 import { reviewRng } from '../engine/select.ts';
-import { reviewTurn } from '../store/reviewTurn.ts';
+import { useReviewTurn } from '../store/reviewTurn.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link } from '../ui/router.tsx';
 import { goalFieldName, goalLabel, hasGoalChoice, mockName, routeGrades } from '../ui/wording.ts';
@@ -64,10 +64,11 @@ export function RoutePage() {
   const p = useProgress();
   const today = useToday();
   const goal = p.settings.goal;
+  const turn = useReviewTurn();
   const nextId = useMemo(() => {
-    const s = planToday(course, p, today, reviewRng(p, today, reviewTurn())).find((x) => x.kind === 'unit');
+    const s = planToday(course, p, today, reviewRng(p, today, turn)).find((x) => x.kind === 'unit');
     return s?.kind === 'unit' ? s.unitId : undefined;
-  }, [p, today]);
+  }, [p, today, turn]);
   const grades = routeGrades(qualification, goal);
   const choice = hasGoalChoice(qualification);
   const support = course.curriculum.units.filter((u) => isSupportUnit(course, u));

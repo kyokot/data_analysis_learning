@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from './config.ts';
 import { course, qualification } from './content/index.ts';
 import { buildReview, reviewQuestionCount, reviewRng } from './engine/select.ts';
-import { reviewTurn } from './store/reviewTurn.ts';
+import { useReviewTurn } from './store/reviewTurn.ts';
 import { clearAway } from './engine/progress.ts';
 import { Home } from './pages/Home.tsx';
 import { AboutPage, DataPage, FiguresPage, GuidePage, LibraryPage } from './pages/LibraryPages.tsx';
@@ -225,7 +225,8 @@ function App() {
   const today = useToday();
   const onboarded = p.settings.onboarded;
   const focus = FOCUS.includes(route.name);
-  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, reviewRng(p, today, reviewTurn()))) : 0;
+  const turn = useReviewTurn();
+  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, reviewRng(p, today, turn))) : 0;
 
   // 新しく開いたページは上から、「戻る」「進む」で来たページは前に見ていた位置から見せる（ルーター）
   useScrollRestore(route);

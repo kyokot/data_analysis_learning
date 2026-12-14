@@ -7,8 +7,9 @@ import { statementCount } from '../engine/statements.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
 import { watchesVideo } from '../ui/common.tsx';
 import { reviewRng } from '../engine/select.ts';
-import { reviewTurn } from '../store/reviewTurn.ts';
+import { useReviewTurn } from '../store/reviewTurn.ts';
 import { paceLine } from '../ui/paceText.ts';
+import { deferredHomeNote } from '../ui/reviewText.ts';
 import { cardCounts, startedUnitIds, todayCardCount } from '../engine/cards.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link, type Route } from '../ui/router.tsx';
@@ -35,7 +36,7 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
       return {
         eyebrow: '復習',
         title: `今日の復習（${step.questions}問）`,
-        body: `${parts.join('／')}。忘れかけた頃に思い出すのが、いちばん記憶に残ります。${step.plan.deferred > 0 ? `1回の量をしぼっているので、残り${step.plan.deferred}件は、この復習のあとに続けて出ます（明日以降でもかまいません）。` : ''}`,
+        body: `${parts.join('／')}。忘れかけた頃に思い出すのが、いちばん記憶に残ります。${deferredHomeNote(step.plan)}`,
         cta: '復習を始める',
         to: { name: 'review' },
       };
@@ -119,7 +120,9 @@ function describe(step: Step, p: ReturnType<typeof useProgress>, ready: Readines
 export function Home() {
   const p = useProgress();
   const today = useToday();
-  const steps = useMemo(() => planToday(course, p, today, reviewRng(p, today, reviewTurn())), [p, today]);
+  // 復習の組み方は、日付・記録・目印で決まる（下のナビ・ルート・実際の復習と同じ組み方になる）
+  const turn = useReviewTurn();
+  const steps = useMemo(() => planToday(course, p, today, reviewRng(p, today, turn)), [p, today, turn]);
   const pace = useMemo(() => computePace(course, p, today), [p, today]);
   const ready = useMemo(() => computeReadiness(course, p), [p]);
   const first = describe(steps[0]!, p, ready);
