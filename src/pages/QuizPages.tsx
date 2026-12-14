@@ -10,7 +10,7 @@ import { getProgress, update } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { QuizRunner, type QuizItem } from '../ui/Quiz.tsx';
-import { deferredResultNote, retryResultNote } from '../ui/reviewText.ts';
+import { remainingResultNote, retryResultNote } from '../ui/reviewText.ts';
 import { Link } from '../ui/router.tsx';
 
 function Score({ correct, total }: { correct: number; total: number }) {
@@ -244,6 +244,9 @@ export function ReviewPage() {
       return it && !it.confirmUnit && !it.maintainUnit && isCorrect(course, a) ? [it.reviewKey ?? statKey(it.question.id)] : [];
     }),
   );
+  // 終えた時点で残っている復習。「今日」が次に出す復習と同じ組み方で数える（始めたときの持ち越しの数は、答えによって変わることがある）
+  const after = getProgress();
+  const leftNote = remainingResultNote(buildReview(course, after, today, reviewRng(after, today, reviewTurn())));
   return (
     <div className="stack stack--lg">
       <h1 className="page-title">復習の結果</h1>
@@ -292,7 +295,7 @@ export function ReviewPage() {
           <p className="small muted">{retryResultNote(heldBack)}</p>
         </div>
       ) : null}
-      {plan.deferred > 0 ? <p className="notice">{deferredResultNote(plan)}</p> : null}
+      {leftNote !== '' ? <p className="notice">{leftNote}</p> : null}
       <Link to={{ name: 'home' }} className="btn btn--primary btn--block">
         次の一歩へ
       </Link>

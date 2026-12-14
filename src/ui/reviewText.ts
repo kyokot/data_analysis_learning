@@ -22,10 +22,26 @@ export function deferredHomeNote(plan: Pick<ReviewPlan, 'deferred' | 'deferredPa
   return `1回の量をしぼっているので、残り（${deferredLabel(plan.deferredParts)}）は、この復習のあとに続けて出ます（明日以降でもかまいません）。`;
 }
 
-/** 復習の結果に出す知らせ（持ち越しがあるときだけ） */
-export function deferredResultNote(plan: Pick<ReviewPlan, 'deferred' | 'deferredParts'>): string {
-  if (plan.deferred <= 0) return '';
-  return `復習は、まだ残っています（${deferredLabel(plan.deferredParts)}）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。`;
+/**
+ * いま残っている復習の内訳。next は、いまの記録で組んだ次の復習。
+ * 次の復習に出る分と、その先へ持ち越す分を合わせる
+ */
+export function remainingParts(next: Pick<ReviewPlan, 'confirms' | 'maintenance' | 'retries' | 'deferredParts'>): ReviewPlan['deferredParts'] {
+  return {
+    confirmUnits: next.confirms.length + next.deferredParts.confirmUnits,
+    maintainUnits: next.maintenance.length + next.deferredParts.maintainUnits,
+    retries: next.retries.length + next.deferredParts.retries,
+  };
+}
+
+/**
+ * 復習の結果に出す知らせ（終えた時点で、復習が残っているときだけ）。next は、終えたあとの記録で組んだ次の復習。
+ * 始めたときの持ち越しの数は使わない。答えによって変わることがあるため
+ * （持ち越した出し直しのもとの問題を、同じ回の定着チェック・おさらいで間違えると、その出し直しは明日に回る）
+ */
+export function remainingResultNote(next: Pick<ReviewPlan, 'confirms' | 'maintenance' | 'retries' | 'deferredParts'>): string {
+  const label = deferredLabel(remainingParts(next));
+  return label === '' ? '' : `復習は、まだ残っています（${label}）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。`;
 }
 
 /**

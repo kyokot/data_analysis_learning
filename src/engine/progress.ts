@@ -173,6 +173,9 @@ export function completeMaintenance(
   const total = answers.length;
   const passed = total > 0 && correct === total;
   const prev = unitProgress(next, unitId);
+  // おさらいの日が来ていない単元は、全問正解でも先へ進めない。その日のおさらいを、別のタブでもう済ませたときに起きる
+  // （2 つのタブで同じ復習を終えると、1 日に 2 段階進んでしまう）。間違えたときは、これまでどおり最初の間隔に戻す
+  if (passed && prev.maintain !== undefined && prev.maintain.due > today) return { progress: next, correct, total, passed };
   const stage = passed ? Math.min((prev.maintain?.stage ?? 0) + 1, RULES.maintainIntervals.length - 1) : 0;
   next = withUnit(next, unitId, { maintain: { stage, due: addDays(today, RULES.maintainIntervals[stage]!) } });
   return { progress: next, correct, total, passed };

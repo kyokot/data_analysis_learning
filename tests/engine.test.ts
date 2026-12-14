@@ -24,7 +24,7 @@ import { completeMaintenance } from '../src/engine/progress.ts';
 import { isVariant, lookup, statKey } from '../src/engine/model.ts';
 import { makeQuestion } from '../src/generators/types.ts';
 import { paceLine } from '../src/ui/paceText.ts';
-import { deferredHomeNote, deferredLabel, deferredResultNote, retryResultNote } from '../src/ui/reviewText.ts';
+import { deferredHomeNote, deferredLabel, remainingParts, remainingResultNote, retryResultNote } from '../src/ui/reviewText.ts';
 
 const D0 = '2026-11-26';
 const rng = () => seededRng(42);
@@ -310,7 +310,6 @@ describe('間違えた問題の復習', () => {
     expect(plan.deferredParts).toEqual({ confirmUnits: 1, maintainUnits: 0, retries: 0 });
     expect(plan.deferred).toBe(1);
     expect(deferredHomeNote(plan)).toBe('1回の量をしぼっているので、残り（定着チェック1単元）は、この復習のあとに続けて出ます（明日以降でもかまいません）。');
-    expect(deferredResultNote(plan)).toBe('復習は、まだ残っています（定着チェック1単元）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。');
     // この回を終えると、持ち越した 1 単元の定着チェック（3 問）が、次の復習として出る（「1件」ではなく 3 問）
     for (const c of plan.confirms) p = completeConfirm(course, p, c.unitId, c.questions.map((x) => ({ questionId: x.id, choice: x.answer })), day1).progress;
     for (const r of plan.retries) p = recordAnswer(course, p, { questionId: r.question.id, choice: r.question.answer }, 'review', day1, r.reviewKey);
@@ -319,15 +318,109 @@ describe('間違えた問題の復習', () => {
     expect(reviewQuestionCount(next)).toBe(RULES.confirmSize);
     expect(next.deferred).toBe(0);
     expect(deferredHomeNote(next)).toBe('');
-    expect(deferredResultNote(next)).toBe('');
+    // 1 回目の結果に出す知らせは、終えた時点で残っている分（次に出る 1 単元）
+    expect(remainingParts(next)).toEqual({ confirmUnits: 1, maintainUnits: 0, retries: 0 });
+    expect(remainingResultNote(next)).toBe('復習は、まだ残っています（定着チェック1単元）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。');
+    // 残りも終えると、知らせは出ない
+    for (const c of next.confirms) p = completeConfirm(course, p, c.unitId, c.questions.map((x) => ({ questionId: x.id, choice: x.answer })), day1).progress;
+    expect(remainingResultNote(buildReview(course, p, day1, rng()))).toBe('');
     // 内訳の書き方
     expect(deferredLabel({ confirmUnits: 1, maintainUnits: 2, retries: 8 })).toBe('定着チェック1単元、おさらい2単元、間違えた問題の出し直し8問');
     expect(deferredLabel({ confirmUnits: 0, maintainUnits: 1, retries: 0 })).toBe('おさらい1単元');
     expect(deferredLabel({ confirmUnits: 0, maintainUnits: 0, retries: 0 })).toBe('');
+    // ちょうど 1 のときも、落とさずに書く
+    expect(deferredLabel({ confirmUnits: 0, maintainUnits: 0, retries: 1 })).toBe('間違えた問題の出し直し1問');
+    expect(deferredLabel({ confirmUnits: 1, maintainUnits: 0, retries: 0 })).toBe('定着チェック1単元');
+    expect(deferredLabel({ confirmUnits: 0, maintainUnits: 1, retries: 1 })).toBe('おさらい1単元、間違えた問題の出し直し1問');
+  });
+  it('持ち越すおさらいも、単元の数で数える。次の復習には、その単元のおさらいが出る', () => {
+    // 3 単元を定着させる（定着チェックは 1 回に 2 単元までなので、同じ日に 2 回に分けて終える）
+    let p = passAll(course, start(), ['a1', 'a2', 'b1'], D0);
+    const day1 = addDays(D0, 1);
+    for (let i = 0; i < 2; i++) {
+      for (const c of buildReview(course, p, day1, rng()).confirms) {
+        p = completeConfirm(course, p, c.unitId, c.questions.map((x) => ({ questionId: x.id, choice: x.answer })), day1).progress;
+      }
+    }
+    expect(['a1', 'a2', 'b1'].map((id) => unitProgress(p, id).status)).toEqual(['mastered', 'mastered', 'mastered']);
+    // 14 日後は、おさらいが 3 単元。1 回に出すのは 2 単元まで
+    const due = addDays(day1, 14);
+    const plan = buildReview(course, p, due, rng());
+    expect(plan.maintenance).toHaveLength(RULES.maintainUnitsCap);
+    expect(plan.deferredParts).toEqual({ confirmUnits: 0, maintainUnits: 1, retries: 0 });
+    expect(plan.deferred).toBe(1);
+    expect(deferredHomeNote(plan)).toBe('1回の量をしぼっているので、残り（おさらい1単元）は、この復習のあとに続けて出ます（明日以降でもかまいません）。');
+    for (const m of plan.maintenance) {
+      p = completeMaintenance(course, p, m.unitId, m.items.map((it) => ({ questionId: it.question.id, choice: it.question.answer, reviewKey: it.reviewKey })), due).progress;
+    }
+    const served = new Set(plan.maintenance.map((m) => m.unitId));
+    const next = buildReview(course, p, due, rng());
+    expect(next.maintenance).toHaveLength(1);
+    expect(served.has(next.maintenance[0]!.unitId)).toBe(false);
+    expect(reviewQuestionCount(next)).toBe(RULES.maintainSize);
+    expect(next.deferredParts).toEqual({ confirmUnits: 0, maintainUnits: 0, retries: 0 });
+    expect(next.deferred).toBe(0);
+    // 1 回目の結果に出す知らせ: 終えた時点で残っているのは、次に出るおさらい 1 単元
+    expect(remainingParts(next)).toEqual({ confirmUnits: 0, maintainUnits: 1, retries: 0 });
+    expect(remainingResultNote(next)).toBe('復習は、まだ残っています（おさらい1単元）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。');
+  });
+  it('復習の結果の知らせは、終えた時点で残っている分から作る（始めたときの持ち越しの数は、答えによって変わる）', () => {
+    // 類題のある教材で確かめる（a1-q03 の出し直しは、数値を変えた類題で出る）
+    const course = fixtureCourse({ withGenerators: true });
+    // 出し直しを 12 問、1 日早くためておく。a1 に合格し（翌日に定着チェック）、a1-q03 を練習で間違える
+    let p = start();
+    for (const id of ['a2', 'b1', 'b2']) {
+      for (const q of course.content.get(id)!.questions.slice(0, 4)) p = recordAnswer(course, p, { questionId: q.id, choice: null }, 'drill', addDays(D0, -1));
+    }
+    p = passAll(course, p, ['a1'], D0);
+    p = recordAnswer(course, p, { questionId: 'a1-q03', choice: null }, 'drill', D0);
+    // a1-q03 が定着チェックに入る形にする: ほかの問題はよく見たことにし（見た回数の少ない問題から選ぶ）、
+    // 直前の確認テストの記録は外す（直前の確認テストに出た問題は、あと回しになる）
+    for (const q of course.content.get('a1')!.questions.filter((x) => x.pool === 'practice' && x.id !== 'a1-q03')) {
+      for (let i = 0; i < 4; i++) p = recordAnswer(course, p, { questionId: q.id, choice: q.answer }, 'drill', D0);
+    }
+    const { lastCheck: _last, ...a1 } = p.units.a1!;
+    p = { ...p, units: { ...p.units, a1 } };
+    const day1 = addDays(D0, 1);
+    const plan = buildReview(course, p, day1, rng());
+    // a1-q03 は定着チェックにそのまま出る。出し直し（類題）は、ほかの 12 問より日が遅いので、持ち越しに入る
+    expect(plan.confirms.map((c) => c.unitId)).toEqual(['a1']);
+    expect(plan.confirms[0]!.questions.map((q) => q.id)).toContain('a1-q03');
+    expect(plan.retries).toHaveLength(RULES.reviewCap - RULES.confirmSize);
+    expect(plan.retries.some((r) => r.reviewKey === 'a1-q03')).toBe(false);
+    expect(plan.deferredParts).toEqual({ confirmUnits: 0, maintainUnits: 0, retries: 4 });
+    // 定着チェックで a1-q03 だけ間違える。出し直しは全問正解
+    p = completeConfirm(course, p, 'a1', plan.confirms[0]!.questions.map((q) => ({ questionId: q.id, choice: q.id === 'a1-q03' ? null : q.answer })), day1).progress;
+    for (const r of plan.retries) p = recordAnswer(course, p, { questionId: r.question.id, choice: r.question.answer }, 'review', day1, r.reviewKey);
+    // a1-q03 の出し直しは明日に回る。今日残っているのは 3 問（始めたときに数えた 4 問ではない）
+    expect(p.questions['a1-q03']!.review).toEqual({ stage: 0, due: addDays(day1, 1) });
+    const left = buildReview(course, p, day1, rng());
+    expect(reviewQuestionCount(left)).toBe(3);
+    expect(remainingParts(left)).toEqual({ confirmUnits: 0, maintainUnits: 0, retries: 3 });
+    expect(remainingResultNote(left)).toBe('復習は、まだ残っています（間違えた問題の出し直し3問）。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。');
+    // 次の復習と、その先へ持ち越す分を合わせて数える
+    expect(remainingParts({ confirms: plan.confirms, maintenance: [], retries: plan.retries, deferredParts: { confirmUnits: 2, maintainUnits: 1, retries: 4 } })).toEqual({
+      confirmUnits: 3,
+      maintainUnits: 1,
+      retries: RULES.reviewCap - RULES.confirmSize + 4,
+    });
+  });
+  it('教材から無くなった問題の出し直しは、出さないし、持ち越しにも数えない', () => {
+    let p = start();
+    const q = course.content.get('a1')!.questions[0]!;
+    p = recordAnswer(course, p, { questionId: q.id, choice: null }, 'drill', D0);
+    const { [q.id]: stat, ...others } = p.questions;
+    p = { ...p, questions: { ...others, 'gone-q01': stat! } };
+    const plan = buildReview(course, p, addDays(D0, 1), rng());
+    expect(plan.retries).toHaveLength(0);
+    expect(plan.deferredParts).toEqual({ confirmUnits: 0, maintainUnits: 0, retries: 0 });
+    expect(plan.deferred).toBe(0);
+    expect(deferredHomeNote(plan)).toBe('');
   });
   it('出し直しの結果の文: 7日後の出し直しにも正解すると終わること。正解したのに明日また出る問題があれば、その数', () => {
     expect(retryResultNote(0)).toBe('正解した問題は、間隔を空けて（3日後・7日後）もう一度出ます。7日後の出し直しにも正解すると、その問題の出し直しは終わりです。間違えた問題は明日また出ます。');
     expect(retryResultNote(2)).toBe(`${retryResultNote(0)}ただし、正解のうち2問は、この回の定着チェック・おさらいで間違えた問題の出し直しなので、明日また出ます。`);
+    expect(retryResultNote(1)).toBe(`${retryResultNote(0)}ただし、正解のうち1問は、この回の定着チェック・おさらいで間違えた問題の出し直しなので、明日また出ます。`);
   });
 });
 
@@ -690,6 +783,27 @@ describe('定着後のおさらい', () => {
     expect(ng.passed).toBe(false);
     expect(unitProgress(ng.progress, 'a1')).toMatchObject({ status: 'mastered', maintain: { stage: 0, due: addDays(due, 14) } });
     expect(buildReview(course, ng.progress, addDays(due, 1), rng()).retries).toHaveLength(1);
+  });
+  it('同じ日におさらいを 2 回終えても（別のタブ）、進むのは 1 段階だけ。間違えたときは、これまでどおり14日に戻す', () => {
+    const p = mastered();
+    const due = addDays(D0, 15);
+    const items = buildReview(course, p, due, rng()).maintenance[0]!.items;
+    const right = items.map((it) => ({ questionId: it.question.id, choice: it.question.answer, reviewKey: it.reviewKey }));
+    const wrong = items.map((it, i) => ({ questionId: it.question.id, choice: i === 0 ? null : it.question.answer, reviewKey: it.reviewKey }));
+    // 全問正解 → 全問正解: 2 回目は進めない（30日後のまま）
+    const once = completeMaintenance(course, p, 'a1', right, due).progress;
+    expect(unitProgress(once, 'a1').maintain).toEqual({ stage: 1, due: addDays(due, 30) });
+    const twice = completeMaintenance(course, once, 'a1', right, due);
+    expect(twice.passed).toBe(true);
+    expect(unitProgress(twice.progress, 'a1').maintain).toEqual({ stage: 1, due: addDays(due, 30) });
+    // 全問正解 → 間違い: 14日に戻す
+    expect(unitProgress(completeMaintenance(course, once, 'a1', wrong, due).progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
+    // 間違い → 全問正解: 14日のまま（その日の間違いを、取り消さない）
+    const failed = completeMaintenance(course, p, 'a1', wrong, due).progress;
+    expect(unitProgress(completeMaintenance(course, failed, 'a1', right, due).progress, 'a1').maintain).toEqual({ stage: 0, due: addDays(due, 14) });
+    // 日が来れば、次の全問正解で進む
+    const later = addDays(due, 30);
+    expect(unitProgress(completeMaintenance(course, twice.progress, 'a1', right, later).progress, 'a1').maintain).toEqual({ stage: 2, due: addDays(later, 60) });
   });
   it('おさらいに入った問題の出し直しが類題になるときは、出し直しを外さない（数値の違う問題なので、両方出す）', () => {
     // a1 が定着したあと、a1-q03（類題で置き換えられる）を練習で間違える。ほかの問題は、よく見たことにする
