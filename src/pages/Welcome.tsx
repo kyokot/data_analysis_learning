@@ -20,9 +20,11 @@ export function Welcome() {
   /** その目標までの学習時間の目安（下の級の範囲も含む） */
   const routeMinutes = (g: Grade) => routeUnits(course, g).reduce((n, u) => n + u.minutes, 0);
   const canSwitch = canSwitchQualification();
+  /** 過ぎた日付を入れている（保存しないことを、その場で伝える） */
+  const examDatePast = isValidDateStr(examDate) && examDate < today;
 
   const start = () => {
-    update((p) => updateSettings(p, { onboarded: true, goal, minutesPerDay: minutes, examDate: isValidDateStr(examDate) && examDate > today ? examDate : undefined }));
+    update((p) => updateSettings(p, { onboarded: true, goal, minutesPerDay: minutes, examDate: isValidDateStr(examDate) && examDate >= today ? examDate : undefined }));
     navigate({ name: 'home' });
     window.scrollTo(0, 0);
   };
@@ -73,7 +75,15 @@ export function Welcome() {
         </div>
         <div className="field">
           <label htmlFor="exam-date">受験予定日（決まっていれば）</label>
-          <input className="input" id="exam-date" type="date" min={today} value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+          <input className="input" id="exam-date" type="date" min={today} value={examDate} onChange={(e) => setExamDate(e.target.value)} aria-describedby={examDatePast ? 'exam-date-past' : undefined} />
+          {/* 読み上げに伝わるよう、入れ物は先に置いておき、文だけを出し入れする */}
+          <div role="status">
+            {examDatePast ? (
+              <p className="small" id="exam-date-past">
+                過ぎた日付は、受験予定日として保存しません（空のままでも始められます）。
+              </p>
+            ) : null}
+          </div>
         </div>
         <p className="small muted">どちらもあとから変えられます。{texts.examDateNote}</p>
       </section>

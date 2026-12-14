@@ -73,13 +73,14 @@ export function Basis({ text }: { text: string | undefined }) {
 }
 
 /** 答えたあとの解説。選んだ誤答が「どんな取り違えか」を最初に見せる */
-export function Feedback({ q, choice, headingRef }: { q: Question; choice: number | null; headingRef?: React.Ref<HTMLDivElement> }) {
+/** blankLabel: 答えを選ばなかったときの見出し。模試では「わからない」を選べないので、「未解答」にする */
+export function Feedback({ q, choice, headingRef, blankLabel = 'わからない → 解説を読もう' }: { q: Question; choice: number | null; headingRef?: React.Ref<HTMLDivElement>; blankLabel?: string }) {
   const good = choice === q.answer;
   return (
     <section className="feedback" aria-live="polite">
       <div className={`verdict ${good ? 'verdict--good' : 'verdict--bad'}`} tabIndex={-1} ref={headingRef}>
         <Mark good={good} />
-        {good ? '正解' : choice === null ? 'わからない → 解説を読もう' : '不正解'}
+        {good ? '正解' : choice === null ? blankLabel : '不正解'}
       </div>
       {!good && choice !== null ? (
         <div className="yours">

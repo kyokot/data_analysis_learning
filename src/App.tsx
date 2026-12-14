@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME } from './config.ts';
 import { course, qualification } from './content/index.ts';
-import { buildReview, reviewQuestionCount } from './engine/select.ts';
+import { buildReview, reviewQuestionCount, reviewRng } from './engine/select.ts';
+import { reviewTurn } from './store/reviewTurn.ts';
 import { clearAway } from './engine/progress.ts';
 import { Home } from './pages/Home.tsx';
 import { AboutPage, DataPage, FiguresPage, GuidePage, LibraryPage } from './pages/LibraryPages.tsx';
@@ -18,7 +19,7 @@ import { UnitPage } from './pages/UnitPage.tsx';
 import { Welcome } from './pages/Welcome.tsx';
 import { canSwitchQualification, useSession } from './store/session.ts';
 import { getProgress, update, useProgress } from './store/store.ts';
-import { rng, watchesVideo } from './ui/common.tsx';
+import { watchesVideo } from './ui/common.tsx';
 import { useToday } from './ui/hooks.ts';
 import { FOCUS, Link, navigate, useRoute, useScrollRestore, type Route } from './ui/router.tsx';
 
@@ -224,7 +225,7 @@ function App() {
   const today = useToday();
   const onboarded = p.settings.onboarded;
   const focus = FOCUS.includes(route.name);
-  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, rng)) : 0;
+  const due = onboarded ? reviewQuestionCount(buildReview(course, p, today, reviewRng(p, today, reviewTurn()))) : 0;
 
   // 新しく開いたページは上から、「戻る」「進む」で来たページは前に見ていた位置から見せる（ルーター）
   useScrollRestore(route);
@@ -258,7 +259,7 @@ function App() {
             </nav>
           ) : null}
           {focus ? (
-            <Link to={route.name === 'mockrun' ? { name: 'mock' } : route.name === 'flash' ? { name: 'cards' } : { name: 'home' }} className="small" style={{ marginLeft: 'auto' }}>
+            <Link to={route.name === 'mockrun' ? { name: 'mock' } : route.name === 'flash' ? { name: 'cards' } : { name: 'home' }} className="small topbar__exit">
               {route.name === 'mockrun' ? '中断して戻る' : 'やめる'}
             </Link>
           ) : null}

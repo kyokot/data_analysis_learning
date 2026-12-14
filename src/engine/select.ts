@@ -3,9 +3,9 @@
  */
 import type { Grade, MockBlueprint, Question, Unit } from '../content/types.ts';
 import { GEN_PREFIX, makeQuestion, randomSeed, type QuestionGenerator } from '../generators/types.ts';
-import { RULES, isSupportUnit, type Course, type Progress } from './model.ts';
+import { RULES, isSupportUnit, retryShowsSameQuestion, type Course, type Progress } from './model.ts';
 import type { DateStr } from './dates.ts';
-import { shuffle, type Rng } from './rng.ts';
+import { hashSeed, seededRng, shuffle, type Rng } from './rng.ts';
 
 function seenCount(p: Progress, id: string): number {
   return p.questions[id]?.seen ?? 0;
@@ -127,6 +127,19 @@ function pickMaintenanceItems(course: Course, p: Progress, unitId: string, rng: 
 }
 
 /**
+ * 今日の復習を組むときの乱数。同じ日・同じ記録なら、いつも同じ組み方になる。
+ * 「今日」の問題数、下のナビの数、実際に始まる復習は、それぞれ別に buildReview を呼ぶ。
+ * 定着チェック・おさらいにどの問題が入るかで出し直しの数が変わるので、乱数がばらばらだと、数が食い違う。
+ * 1 問でも解けば記録（見た回数の合計）が変わるので、次に組むときは別の並びになる。
+ * turn は、復習を開いた回数の目印（store/reviewTurn.ts）。開くたびに進むので、途中でやめて開き直した復習は、別の組み方になる
+ */
+export function reviewRng(p: Progress, today: DateStr, turn = 0): Rng {
+  let seen = 0;
+  for (const s of Object.values(p.questions)) seen += s.seen;
+  return seededRng(hashSeed(`${today}|${seen}|${turn}`));
+}
+
+/**
  * 今日の復習（定着チェック → おさらい → 間違えた問題の出し直し）。上限を超える分は持ち越す。
  */
 export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rng): ReviewPlan {
@@ -151,9 +164,15 @@ export function buildReview(course: Course, p: Progress, today: DateStr, rng: Rn
     .map((u) => ({ unitId: u.id, items: pickMaintenanceItems(course, p, u.id, rng).filter((it) => !inConfirm.has(it.question.id)) }))
     .filter((m) => m.items.length > 0);
   const used = inConfirm.size + maintenance.reduce((n, m) => n + m.items.length, 0);
+  // 定着チェック・おさらいに、出し直しの日が来ている問題そのものが入ったら、その回の出し直しからは外す（同じ問題を2回出さない）。
+  // そこで正解すれば出し直しは次の間隔へ進み、間違えれば翌日に出る（recordAnswer）。
+  // 類題で出し直す問題は、数値の違う別の問題なので外さない（外すと、終えた直後に、その類題だけの復習がまた出る）
+  const askedAsIs = new Set(
+    [...inConfirm, ...maintenance.flatMap((m) => m.items.map((it) => it.question.id))].filter((id) => retryShowsSameQuestion(course, id)),
+  );
 
   const due = Object.entries(p.questions)
-    .filter(([key, s]) => s.review && s.review.due <= today && !inConfirm.has(key))
+    .filter(([key, s]) => s.review && s.review.due <= today && !askedAsIs.has(key))
     .sort((a, b) => a[1].review!.due.localeCompare(b[1].review!.due) || a[0].localeCompare(b[0]));
   const room = Math.max(0, RULES.reviewCap - used);
   const retries: ReviewItem[] = [];

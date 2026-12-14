@@ -221,6 +221,14 @@ body::before {
   z-index: 30;
   background: var(--surface);
 }
+/* 問題を解くページの「やめる」「中断して戻る」。見た目は小さな文字のまま、押せる範囲を広げる（帯の高さは変えない） */
+.topbar__exit {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  margin: -8px -12px -8px auto;
+}
 .topbar__inner {
   max-width: 760px;
   margin: 0 auto;
@@ -581,6 +589,10 @@ details[open] > summary {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+/* 文が出る前から置いてある知らせの入れ物（role=status）。空のあいだは、行のすき間を足さない */
+.field > [role='status']:empty {
+  margin-top: -4px;
 }
 .field > label,
 .field > .label {
@@ -1189,7 +1201,24 @@ textarea.input {
   flex: 1;
 }
 
+/* 模試の「あとで見直す」。押しやすい高さにする */
+.mock-flag {
+  min-height: 44px;
+  align-items: center;
+}
+.mock-flag input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
 /* ---------- 一問一答（○×） ---------- */
+
+/* 答えた結果へ動かすときの余白。上は固定の帯、下は「次の記述へ」の帯と、解説の出だしが見える分 */
+.ox-verdict {
+  scroll-margin-top: 70px;
+  scroll-margin-bottom: min(45vh, 320px);
+}
 /* 正誤を答える記述（4 択の問題の選択肢 1 つ） */
 .statement {
   border: 1px solid var(--line);

@@ -168,6 +168,7 @@ export function CardsHub({ unitId }: { unitId?: string }) {
         <h2 className="section-title" id="decks">
           単元を選んでめくる
         </h2>
+        <p className="small muted">「定着」は、3回続けて「覚えた」にしたカードの枚数です。</p>
         <ul className="stack">
           {units.map((u) => {
             const c = cardCounts(course, p, [u.id], today);
@@ -176,11 +177,11 @@ export function CardsHub({ unitId }: { unitId?: string }) {
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <p style={{ fontWeight: 700 }}>{u.title}</p>
                   <p className="small muted num">
-                    {c.total}枚・覚えた {c.solid}・今日 {c.due}
+                    {c.total}枚・定着 {c.solid}・今日 {c.due}
                     {c.fresh ? `・未学習 ${c.fresh}` : ''}
                   </p>
                 </div>
-                <button type="button" className="btn" style={{ minHeight: 40, padding: '6px 14px' }} onClick={() => start({ kind: 'unit', unitId: u.id }, u.title, 40)}>
+                <button type="button" className="btn" style={{ minHeight: 44, padding: '6px 14px' }} onClick={() => start({ kind: 'unit', unitId: u.id }, u.title, 40)}>
                   めくる
                 </button>
               </li>
@@ -281,6 +282,8 @@ export function FlashRun() {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === ' ') {
+        // ボタンやリンクにフォーカスがあるときは、そのボタンを押す（「覚えた」の上でスペースを押したら、「覚えた」になる）
+        if (e.target instanceof Element && e.target.closest('button, a, select, textarea, summary')) return;
         e.preventDefault();
         setFlipped((f) => !f);
       } else if (flipped && e.key === 'ArrowRight') grade(true);

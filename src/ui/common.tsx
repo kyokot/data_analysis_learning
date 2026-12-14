@@ -48,8 +48,4 @@ const TYPE_LABEL: Record<ResourceLink['type'], string> = {
 };
 export const typeLabel = (t: ResourceLink['type']) => TYPE_LABEL[t];
 
-export function hours(minutes: number): string {
-  if (minutes < 60) return `${minutes}分`;
-  const h = Math.round((minutes / 60) * 2) / 2;
-  return `約${h}時間`;
-}
+export { hours } from './paceText.ts';

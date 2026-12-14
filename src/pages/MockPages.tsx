@@ -5,7 +5,7 @@ import type { Grade, MockBlueprint } from '../content/types.ts';
 import { formatJa } from '../engine/dates.ts';
 import { lookup, routeUnits } from '../engine/model.ts';
 import { blueprintFor, isDone, missedUnits, mockPercent } from '../engine/planner.ts';
-import { abandonMock, answerMock, finishMock, flagMock, startMock } from '../engine/progress.ts';
+import { abandonMock, answerMock, finishMock, flagMock, mockResumeIndex, startMock } from '../engine/progress.ts';
 import { buildMock, mockAvailable } from '../engine/select.ts';
 import { getProgress, update, useProgress } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
@@ -30,7 +30,8 @@ export function MockHub() {
   const blueprints = routeGrades(qualification, p.settings.goal)
     .map((g) => blueprintFor(course, g))
     .filter((bp): bp is MockBlueprint => !!bp);
-  const now = useNow(30_000);
+  // 受験中の模試があるときは、残り時間を1秒ごとに進める（時間切れの表示が遅れないように）
+  const now = useNow(p.activeMock ? 1000 : 30_000);
 
   const start = (grade: Grade) => {
     const bp = blueprintFor(course, grade);
@@ -52,16 +53,20 @@ export function MockHub() {
         <section className="step-card">
           <p className="eyebrow">受験中</p>
           <h2 className="step-card__title">{mockName(qualification, p.activeMock.grade, blueprintFor(course, p.activeMock.grade))}が途中です</h2>
-          <p>
-            残り時間 <span className="num">{clock(p.activeMock.endsAt - now)}</span>
-            （時計は止まりません）。
-          </p>
+          {p.activeMock.endsAt <= now ? (
+            <p>時間切れです。答えたところまでを採点して、結果を見られます。</p>
+          ) : (
+            <p>
+              残り時間 <span className="num">{clock(p.activeMock.endsAt - now)}</span>
+              （時計は止まりません）。
+            </p>
+          )}
           <Link to={{ name: 'mockrun' }} className="btn btn--primary btn--block">
-            再開する
+            {p.activeMock.endsAt <= now ? '採点して結果を見る' : '再開する'}
           </Link>
           {discard ? (
             <div className="notice notice--warn stack">
-              <p>この模試の解答を破棄します。出題された問題は「初見」ではなくなります。</p>
+              <p>この模試の解答を破棄します。結果は記録に残りません。出題された問題は、次の模試でまた出ることがあります。</p>
               <div className="row">
                 <button type="button" className="btn btn--danger" onClick={() => { update(abandonMock); setDiscard(false); }}>
                   破棄する
@@ -126,6 +131,7 @@ export function MockHub() {
                 </p>
                 <ul className="bullets small">
                   <li><span>開始すると{bp.minutes}分の時計が動き、途中で閉じても止まりません。</span></li>
+                  <li><span>間違えた問題と、答えなかった問題は、翌日からの復習に出ます。</span></li>
                   {texts.mockTips.map((tip, i) => (
                     <li key={i}><span>{tip}</span></li>
                   ))}
@@ -175,12 +181,19 @@ export function MockHub() {
 
 /* ---------- 受験 ---------- */
 
+/** 直前に見ていた問題の番号（模試ごと）。「中断して戻る」→「再開する」で、同じ問題に戻すために覚える。再読み込みで消える */
+let lastPosition: { startedAt: number; index: number } | null = null;
+
 export function MockRun() {
   const p = useProgress();
   const m = p.activeMock;
   const now = useNow(1000);
   const today = useToday();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => (m ? mockResumeIndex(m, lastPosition?.startedAt === m.startedAt ? lastPosition.index : undefined) : 0));
+  const startedAt = m?.startedAt;
+  useEffect(() => {
+    if (startedAt !== undefined) lastPosition = { startedAt, index };
+  }, [startedAt, index]);
   const [palette, setPalette] = useState(false);
   const [ending, setEnding] = useState(false);
 
@@ -234,7 +247,7 @@ export function MockRun() {
           問{index + 1} / {total}
         </span>
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn" style={{ minHeight: 38, padding: '4px 12px' }} aria-pressed={palette} onClick={() => setPalette((v) => !v)}>
+        <button type="button" className="btn" style={{ minHeight: 44, padding: '4px 12px' }} aria-pressed={palette} onClick={() => setPalette((v) => !v)}>
           一覧
         </button>
       </div>
@@ -290,7 +303,7 @@ export function MockRun() {
         <p className="notice">この問題は表示できません（教材の更新で削除されました）。次の問題へ進んでください。</p>
       )}
 
-      <label className="row" style={{ cursor: 'pointer' }}>
+      <label className="row mock-flag" style={{ cursor: 'pointer' }}>
         <input type="checkbox" id="mock-flag" checked={m.flags[index] ?? false} onChange={(e) => update((prev) => flagMock(prev, index, e.target.checked))} />
         あとで見直す（印を付ける）
       </label>
@@ -419,7 +432,7 @@ export function MockResultPage({ id }: { id: string }) {
 
       <section className="card stack">
         <h2 className="section-title">全問の解説</h2>
-        <p className="small muted">間違えた問題は、明日の復習にも出ます。</p>
+        <p className="small muted">間違えた問題と、答えなかった問題は、明日の復習にも出ます。</p>
         <div>
           {rows.map((r) => (
             <details className="review-item" key={r.i}>
@@ -429,7 +442,7 @@ export function MockResultPage({ id }: { id: string }) {
               {r.e ? (
                 <div className="stack">
                   <QuestionView q={r.e.question} selected={r.choice} reveal />
-                  <Feedback q={r.e.question} choice={r.choice} />
+                  <Feedback q={r.e.question} choice={r.choice} blankLabel="未解答 → 解説を読もう" />
                 </div>
               ) : (
                 <p className="small muted">この問題は教材の更新で削除されました。</p>

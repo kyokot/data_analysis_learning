@@ -105,6 +105,14 @@ export function statKey(id: string): string {
   return v ? `${GEN_PREFIX}${v.genId}` : id;
 }
 
+/**
+ * その復習キーの「出し直し」で、もとの問題そのものが出るか。
+ * 類題のキー（gen:<id>）と、類題で置き換える固定の問題は、数値の違う類題が出るので false
+ */
+export function retryShowsSameQuestion(course: Course, key: string): boolean {
+  return !key.startsWith(GEN_PREFIX) && !(course.replacedBy.get(key)?.length);
+}
+
 /** 補習の単元（support: true のステージの単元。統計検定では数学の学び直し）かどうか */
 export function isSupportUnit(course: Course, unit: Unit): boolean {
   return course.curriculum.stages.find((s) => s.id === unit.stageId)?.support === true;

@@ -5,7 +5,9 @@ import { gradeUnits, isSupportUnit, unitProgress, type Progress } from '../engin
 import { blueprintFor, isDone, latestMock, mockPercent, planToday } from '../engine/planner.ts';
 import { mockAvailable } from '../engine/select.ts';
 import { useProgress } from '../store/store.ts';
-import { rng, StatusChip } from '../ui/common.tsx';
+import { StatusChip } from '../ui/common.tsx';
+import { reviewRng } from '../engine/select.ts';
+import { reviewTurn } from '../store/reviewTurn.ts';
 import { useToday } from '../ui/hooks.ts';
 import { Link } from '../ui/router.tsx';
 import { goalFieldName, goalLabel, hasGoalChoice, mockName, routeGrades } from '../ui/wording.ts';
@@ -63,7 +65,7 @@ export function RoutePage() {
   const today = useToday();
   const goal = p.settings.goal;
   const nextId = useMemo(() => {
-    const s = planToday(course, p, today, rng).find((x) => x.kind === 'unit');
+    const s = planToday(course, p, today, reviewRng(p, today, reviewTurn())).find((x) => x.kind === 'unit');
     return s?.kind === 'unit' ? s.unitId : undefined;
   }, [p, today]);
   const grades = routeGrades(qualification, goal);

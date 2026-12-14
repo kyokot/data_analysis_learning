@@ -7,6 +7,7 @@ import {
   RULES,
   isSupportUnit,
   lookup,
+  retryShowsSameQuestion,
   statKey,
   unitProgress,
   type ActiveMock,
@@ -20,7 +21,10 @@ import {
 } from './model.ts';
 import type { MockPaper } from './select.ts';
 
-/** 解答の文脈。review のときだけ、正解で復習の段階が進む */
+/**
+ * 解答の文脈。正解で復習の段階が進むのは、出す日の来ている問題を、review（出し直し）で解いたときと、
+ * confirm（定着チェック）・maintain（おさらい）にその問題そのものが出たとき（recordAnswer）
+ */
 export type AnswerContext = 'check' | 'confirm' | 'review' | 'maintain' | 'mock' | 'drill';
 
 export interface Answer {
@@ -61,7 +65,16 @@ export function recordAnswer(course: Course, p: Progress, a: Answer, context: An
   let review = target.review;
   if (!correct) {
     review = { stage: 0, due: addDays(today, RULES.reviewIntervals[0]) };
-  } else if (context === 'review' && review) {
+  } else if (
+    review &&
+    review.due <= today &&
+    (context === 'review' || ((context === 'confirm' || context === 'maintain') && retryShowsSameQuestion(course, rKey)))
+  ) {
+    // 出す日の来ている問題に正解したら、次の間隔へ進める。進めるのは、復習（出し直し）で解いたときと、
+    // 定着チェック・おさらいに、その問題そのものが出たとき（その回の「出し直し」からは外してある。buildReview）。
+    // 出し直しが類題（数値違い）になる問題は、類題に正解して、はじめて進める。
+    // 出す日が来ていないとき（同じ回の前のほうで間違えて、翌日に回した直後など）は進めない。
+    // 間違えた問題は必ず翌日に出て、1 日に 2 段階は進まない
     const next = review.stage + 1;
     const interval = RULES.reviewIntervals[next];
     review = interval === undefined ? undefined : { stage: next, due: addDays(today, interval) };
@@ -222,6 +235,19 @@ export function flagMock(p: Progress, index: number, flag: boolean): Progress {
 export function abandonMock(p: Progress): Progress {
   const { activeMock: _m, ...rest } = p;
   return rest;
+}
+
+
+/**
+ * 模試を開き直したときに見せる問題の番号（0 始まり）。
+ * 同じ模試で直前に見ていた番号（remembered）があればそこ、無ければ（再読み込みのあとなど）まだ答えていない最初の問題。
+ * 全部答えてあれば 1 問目
+ */
+export function mockResumeIndex(m: ActiveMock, remembered?: number): number {
+  const last = m.questionIds.length - 1;
+  if (remembered !== undefined && Number.isInteger(remembered)) return Math.max(0, Math.min(last, remembered));
+  const blank = m.questionIds.findIndex((_, i) => (m.answers[i] ?? null) === null);
+  return blank === -1 ? 0 : blank;
 }
 
 /** 模試を採点して記録する。間違えた問題は復習に回る。 */

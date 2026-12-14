@@ -82,6 +82,15 @@ export function buildCardSession(course: Course, p: Progress, today: DateStr, sc
   return [...due, ...fresh, ...later].slice(0, size);
 }
 
+/** 「今日のカード」の枚数（buildCardSession の today と同じ数。並べないので、乱数は要らない） */
+export function todayCardCount(course: Course, p: Progress, today: DateStr, size: number = RULES.cardSessionSize): number {
+  const pool = cardsOf(course, scopeUnitIds(course, p, { kind: 'today' }));
+  const due = pool.filter((c) => isDue(p, c.id, today)).length;
+  const fresh = pool.filter((c) => !p.cards[c.id]).length;
+  const newCap = Math.min(RULES.cardNewPerSession, Math.max(0, size - due));
+  return Math.min(size, due + Math.min(fresh, newCap));
+}
+
 /** 「覚えた」（good = true）か「もう一度」（good = false）を記録する */
 export function gradeCard(p: Progress, cardId: string, good: boolean, today: DateStr): Progress {
   const prev: CardState = p.cards[cardId] ?? { box: 0, due: today, seen: 0 };

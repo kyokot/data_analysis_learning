@@ -1,10 +1,11 @@
 /** 確認テスト・今日の復習・補強ドリル */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { course } from '../content/index.ts';
-import { isSupportUnit, isVariant, lookup, RULES, unitProgress } from '../engine/model.ts';
+import { isSupportUnit, isVariant, lookup, RULES, statKey, unitProgress } from '../engine/model.ts';
 import { computeReadiness, latestMock, missedUnits, missingPrerequisites, doneUnitIds } from '../engine/planner.ts';
 import { completeCheck, completeConfirm, completeMaintenance, isCorrect, recordAnswer, type Answer, type CheckOutcome } from '../engine/progress.ts';
-import { buildReview, pickCheckQuestions, pickDrillQuestions } from '../engine/select.ts';
+import { buildReview, pickCheckQuestions, pickDrillQuestions, reviewRng } from '../engine/select.ts';
+import { bumpReviewTurn, reviewTurn } from '../store/reviewTurn.ts';
 import { getProgress, update } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
@@ -147,7 +148,15 @@ type ReviewItemView = QuizItem & { confirmUnit?: string; maintainUnit?: string; 
 
 export function ReviewPage() {
   const today = useToday();
-  const [plan] = useState(() => buildReview(course, getProgress(), today, rng));
+  // 「今日」に出した問題数と同じ組み方になるよう、日付・記録・開いた回数の目印から決まる乱数で組む
+  const [plan] = useState(() => {
+    const p0 = getProgress();
+    return buildReview(course, p0, today, reviewRng(p0, today, reviewTurn()));
+  });
+  // 開いたら目印を進める。途中でやめて開き直したときに、解説を読んだばかりの同じ問題が出ないようにする
+  useEffect(() => {
+    bumpReviewTurn();
+  }, []);
   const [items] = useState<ReviewItemView[]>(() => [
     ...plan.confirms.flatMap((c) =>
       c.questions.map((q) => ({ question: q, unitId: c.unitId, confirmUnit: c.unitId, label: `定着チェック｜${course.units.get(c.unitId)?.title ?? ''}` })),
@@ -223,6 +232,14 @@ export function ReviewPage() {
 
   const retryAnswers = done.filter((_, i) => !items[i]?.confirmUnit && !items[i]?.maintainUnit);
   const retryRight = retryAnswers.filter((a) => isCorrect(course, a)).length;
+  // 出し直しに正解しても、明日また出る問題の数。同じ回の定着チェック・おさらいで、同じ問題（そのもの、または類題のもと）を
+  // 間違えていたとき（間違えた問題は、必ず翌日に出す。recordAnswer）
+  const after = getProgress();
+  const heldBack = done.filter((a, i) => {
+    const it = items[i];
+    if (!it || it.confirmUnit || it.maintainUnit || !isCorrect(course, a)) return false;
+    return after.questions[it.reviewKey ?? statKey(it.question.id)]?.review?.stage === 0;
+  }).length;
   return (
     <div className="stack stack--lg">
       <h1 className="page-title">復習の結果</h1>
@@ -268,10 +285,13 @@ export function ReviewPage() {
         <div className="card stack">
           <h2 className="section-title">間違えた問題の出し直し</h2>
           <Score correct={retryRight} total={retryAnswers.length} />
-          <p className="small muted">正解した問題は間隔を空けて（3日後・7日後）もう一度出ます。間違えた問題は明日また出ます。</p>
+          <p className="small muted">
+            正解した問題は間隔を空けて（3日後・7日後）もう一度出ます。間違えた問題は明日また出ます。
+            {heldBack > 0 ? `ただし、正解のうち${heldBack}問は、この回の定着チェック・おさらいで間違えた問題の出し直しなので、明日また出ます。` : ''}
+          </p>
         </div>
       ) : null}
-      {plan.deferred > 0 ? <p className="notice">残り{plan.deferred}件の復習は、明日以降に回しました（1回の復習は{RULES.reviewCap}問までにしています）。</p> : null}
+      {plan.deferred > 0 ? <p className="notice">復習は、あと{plan.deferred}件残っています。続けて取り組めます（明日以降でもかまいません。1回の量をしぼっています）。</p> : null}
       <Link to={{ name: 'home' }} className="btn btn--primary btn--block">
         次の一歩へ
       </Link>

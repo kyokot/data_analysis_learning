@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { reportUrl } from '../config.ts';
 import { course } from '../content/index.ts';
 import { doneUnitIds } from '../engine/planner.ts';
-import { pickStatements, spreadStatements, statementNote, statementPrompt, type Statement } from '../engine/statements.ts';
+import { pickStatements, spreadStatements, statementCount, statementNote, statementPrompt, type Statement } from '../engine/statements.ts';
 import { getProgress } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
@@ -72,7 +72,10 @@ function StatementRun({ id, only, onAgain }: { id?: string; only: Statement[] | 
     topRef.current?.scrollIntoView({ block: 'start' });
   }, [index]);
   useEffect(() => {
-    if (answered) feedbackRef.current?.focus({ preventScroll: true });
+    if (!answered) return;
+    feedbackRef.current?.focus({ preventScroll: true });
+    // 答えた結果が、下の「次の記述へ」の帯に隠れないところまで動かす（見えていれば動かない。余白は .ox-verdict）
+    feedbackRef.current?.scrollIntoView({ block: 'nearest' });
   }, [answered]);
 
   const title = id ? (course.units.get(id)?.title ?? '一問一答') : '学んだ単元の一問一答';
@@ -92,9 +95,11 @@ function StatementRun({ id, only, onAgain }: { id?: string; only: Statement[] | 
         <p className="eyebrow">一問一答（○×）</p>
         <h1 className="page-title">{title}</h1>
         <p className="notice">
-          {id
-            ? 'この単元には、一問一答で出せる記述がありません（選択肢が1つの文になっている問題だけを使います）。'
-            : unitIds.length === 0
+          {!course.curriculum.units.some((u) => statementCount(course, u.id) > 0)
+            ? 'この資格の教材には、一問一答で出せる問題がありません。'
+            : id
+              ? 'この単元には、一問一答で出せる記述がありません（選択肢が1つの文になっている問題だけを使います）。'
+              : unitIds.length === 0
               ? '確認テストに合格した単元が、まだありません。単元のページの「もっと解きたいとき」からは、どの単元でも一問一答を始められます。'
               : '確認テストに合格した単元には、一問一答で出せる記述がありません（選択肢が1つの文になっている問題だけを使います）。ほかの単元では、単元のページの「もっと解きたいとき」から始められます。'}
         </p>
@@ -222,7 +227,7 @@ function StatementRun({ id, only, onAgain }: { id?: string; only: Statement[] | 
       {answered ? (
         <>
           <section className="feedback" aria-live="polite">
-            <div className={`verdict ${good ? 'verdict--good' : 'verdict--bad'}`} tabIndex={-1} ref={feedbackRef}>
+            <div className={`verdict ox-verdict ${good ? 'verdict--good' : 'verdict--bad'}`} tabIndex={-1} ref={feedbackRef}>
               <Mark good={good} />
               {good ? '正解' : reply === null ? 'わからない → 解説を読もう' : '不正解'}
             </div>

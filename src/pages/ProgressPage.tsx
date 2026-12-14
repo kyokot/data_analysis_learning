@@ -105,7 +105,7 @@ export function ProgressPage() {
                     <Link to={{ name: 'unit', id: s.unit.id }}>{s.unit.title}</Link>
                     <p className="small muted">見た{s.seen}問のうち、直近で正解できたのは{Math.round((s.accuracy ?? 0) * 100)}%</p>
                   </div>
-                  <Link to={{ name: 'drill', id: s.unit.id }} className="btn" style={{ minHeight: 38, padding: '4px 12px' }}>
+                  <Link to={{ name: 'drill', id: s.unit.id }} className="btn" style={{ minHeight: 44, padding: '4px 12px' }}>
                     練習
                   </Link>
                 </li>
