@@ -140,6 +140,7 @@ function StatementRun({ id, only, onAgain }: { id?: string; only: Statement[] | 
                     <details className="ox-missed__stem">
                       <summary>問題文を見る</summary>
                       <Rich text={statementPrompt(s.question.stem)} className="small" />
+                      {s.question.figure ? <FigureView figure={s.question.figure} /> : null}
                     </details>
                   </li>
                 ))}
