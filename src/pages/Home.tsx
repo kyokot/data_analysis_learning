@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { course, qualification } from '../content/index.ts';
 import { diffDays, formatJa } from '../engine/dates.ts';
 import { unitProgress } from '../engine/model.ts';
-import { blueprintFor, computePace, computeReadiness, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
+import { blueprintFor, computePace, computeReadiness, doneUnitIds, mockPercent, pendingRefreshers, planToday, type Readiness, type Step } from '../engine/planner.ts';
+import { statementCount } from '../engine/statements.ts';
 import { isPersisted, useProgress } from '../store/store.ts';
 import { hours, rng, watchesVideo } from '../ui/common.tsx';
 import { cardCounts, startedUnitIds } from '../engine/cards.ts';
@@ -158,6 +159,7 @@ export function Home() {
       </section>
 
       <CardsNudge />
+      <StatementsNudge />
 
       {rest.length > 0 ? (
         <section className="card stack" aria-labelledby="after-step">
@@ -210,6 +212,25 @@ export function Home() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** 一問一答（○×）への入口。確認テストに合格した単元に、出せる記述があるときだけ出す */
+function StatementsNudge() {
+  const p = useProgress();
+  const n = useMemo(() => doneUnitIds(course, p).reduce((sum, id) => sum + statementCount(course, id), 0), [p]);
+  if (n === 0) return null;
+  return (
+    <Link to={{ name: 'ox' }} className="card row row--between" style={{ textDecoration: 'none', color: 'inherit' }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <p className="eyebrow">スキマ時間に</p>
+        <p style={{ fontWeight: 700 }}>一問一答（○×）</p>
+        <p className="small muted">合格した単元の問題の選択肢を、1つずつ「正しいか、誤りか」で確かめる（1回10問）。</p>
+      </div>
+      <span className="btn" style={{ minHeight: 40, padding: '6px 14px' }}>
+        解く
+      </span>
+    </Link>
   );
 }
 

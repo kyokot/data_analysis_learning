@@ -10,6 +10,7 @@ import { ProgressPage } from './pages/ProgressPage.tsx';
 import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
 import { ScopePage } from './pages/ScopePage.tsx';
+import { StatementPage } from './pages/StatementPage.tsx';
 import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
 import { ChooserPage } from './pages/ChooserPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
@@ -31,7 +32,7 @@ const ICONS: Record<string, ReactNode> = {
 
 const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] = [
   { key: 'home', label: '今日', to: { name: 'home' }, match: ['home', 'review'] },
-  { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill'] },
+  { key: 'route', label: 'ルート', to: { name: 'route' }, match: ['route', 'unit', 'check', 'drill', 'ox'] },
   { key: 'cards', label: 'カード', to: { name: 'cards' }, match: ['cards', 'flash'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
@@ -39,7 +40,7 @@ const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] =
 ];
 
 /** 問題を解いている間は、ナビを隠して集中できるようにする */
-const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'mockrun', 'flash'];
+const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'ox', 'mockrun', 'flash'];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -55,6 +56,8 @@ function Page({ route }: { route: Route }) {
       return <ReviewPage />;
     case 'drill':
       return <DrillPage id={route.id} />;
+    case 'ox':
+      return <StatementPage id={route.id} />;
     case 'mock':
       return <MockHub />;
     case 'mockrun':

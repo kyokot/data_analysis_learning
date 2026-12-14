@@ -273,6 +273,7 @@ const question = z.strictObject({
   choiceNotes: z.array(text).min(4).max(5),
   choiceBasis: z.array(text.max(80)).min(4).max(5).optional(),
   basis: text.max(120).optional(),
+  statementSkip: z.array(z.number().int().nonnegative()).min(1).max(4).optional(),
 });
 
 /** 1 問のスキーマ（類題ジェネレーターの出力の検査にも使う） */

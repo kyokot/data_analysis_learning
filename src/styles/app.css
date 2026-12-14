@@ -1188,6 +1188,111 @@ textarea.input {
 .sticky-actions .btn {
   flex: 1;
 }
+
+/* ---------- 一問一答（○×） ---------- */
+/* 正誤を答える記述（4 択の問題の選択肢 1 つ） */
+.statement {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 12px 14px;
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+.ox {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ox__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 84px;
+  padding: 10px 8px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ox__btn .verdict__mark {
+  color: var(--ink-2);
+}
+.ox__btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.ox__btn:disabled {
+  cursor: default;
+  color: var(--ink);
+}
+.ox__btn--correct {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+.ox__btn--correct .verdict__mark,
+.ox__btn--correct .ox__tag {
+  color: var(--good);
+}
+.ox__btn--wrong {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+.ox__btn--wrong .verdict__mark,
+.ox__btn--wrong .ox__tag {
+  color: var(--bad);
+}
+.ox__tag {
+  font-size: 0.75rem;
+}
+/* 結果の画面: 間違えた記述と、その正誤 */
+.ox-missed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.ox-missed li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+.ox-missed li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.ox-missed__answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.ox-missed__stem {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.ox-missed__stem summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--accent-text);
+  cursor: pointer;
+}
+/* 「答え」は記述の正誤。できた・できないの色（緑・赤）は付けない */
+.ox-missed__truth {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
 .result-score {
   display: flex;
   align-items: baseline;
@@ -1546,6 +1651,7 @@ textarea.input {
 @media (prefers-reduced-motion: no-preference) {
   .btn,
   .choice,
+  .ox__btn,
   .trail__link {
     transition: border-color 0.12s, background-color 0.12s;
   }
