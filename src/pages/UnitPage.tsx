@@ -6,6 +6,7 @@ import { isSupportUnit, RULES, unitProgress } from '../engine/model.ts';
 import { missingPrerequisites, pendingRefreshers } from '../engine/planner.ts';
 import { markVisited } from '../engine/progress.ts';
 import { statementCount } from '../engine/statements.ts';
+import { unitTables } from '../engine/tables.ts';
 import { update, useProgress } from '../store/store.ts';
 import { linksFor, provider, stageOf, StatusChip, typeLabel, watchesVideo } from '../ui/common.tsx';
 import { FigureView } from '../ui/figures/Figure.tsx';
@@ -225,6 +226,12 @@ export function UnitPage({ id }: { id: string }) {
                 {f.note ? <Rich text={f.note} className="small" /> : null}
               </div>
             ))}
+            {unitTables(course, id).length > 0 ? (
+              <p className="small">
+                <Link to={{ name: 'tables', id }}>整理の表の一覧</Link>
+                <span className="muted">　ほかの単元の表と並べて見返す</span>
+              </p>
+            ) : null}
             {course.decks.get(id)?.length ? (
               <p className="small">
                 <Link to={{ name: 'cards', id }}>この単元の暗記カード（{course.decks.get(id)!.length}枚）</Link>

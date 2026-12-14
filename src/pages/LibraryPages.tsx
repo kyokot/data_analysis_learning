@@ -5,6 +5,7 @@ import { REPO_URL } from '../config.ts';
 import { blindVerified, course, examGuide, qualification, scope } from '../content/index.ts';
 import type { Provider, QualificationId } from '../content/types.ts';
 import { isValidDateStr, toDateStr } from '../engine/dates.ts';
+import { tableCount } from '../engine/tables.ts';
 import { updateSettings } from '../engine/progress.ts';
 import { QUALIFICATIONS } from '../qualifications.ts';
 import {
@@ -50,6 +51,8 @@ export function LibraryPage() {
   const used = new Set(course.resources.links.map((l) => l.providerId));
   const general = course.resources.links.filter((l) => l.unitIds.length === 0);
   const canSwitch = canSwitchQualification();
+  /** 要点に付けている整理の表の数。0 の資格では、一覧の入口を出さない */
+  const tables = tableCount(course);
   return (
     <div className="stack stack--lg">
       <div className="stack">
@@ -69,6 +72,14 @@ export function LibraryPage() {
               <div className="step-list__body">
                 <Link to={{ name: 'scope' }}>出題範囲との対応</Link>
                 <p className="small muted">公式の出題範囲表の用語ごとに、学ぶ単元と練習できる問題の数</p>
+              </div>
+            </li>
+          ) : null}
+          {tables > 0 ? (
+            <li>
+              <div className="step-list__body">
+                <Link to={{ name: 'tables' }}>整理の表の一覧</Link>
+                <p className="small muted">各単元の要点に付けている表（{tables}個）を、分野ごとに並べて見返す</p>
               </div>
             </li>
           ) : null}

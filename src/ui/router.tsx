@@ -25,15 +25,17 @@ export type Route =
   | { name: 'cards'; id?: string }
   | { name: 'flash' }
   | { name: 'figures' }
+  /** 整理の表の一覧。id はステージ（分野）か単元（その単元の表まで動かす）。無ければ最初のステージ */
+  | { name: 'tables'; id?: string }
   /** 学ぶ資格を選ぶ・切り替える */
   | { name: 'switch' };
 
-const SIMPLE = ['home', 'route', 'review', 'drill', 'ox', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'scope', 'cards', 'flash', 'switch'] as const;
+const SIMPLE = ['home', 'route', 'review', 'drill', 'ox', 'mock', 'mockrun', 'progress', 'library', 'guide', 'data', 'about', 'figures', 'tables', 'scope', 'cards', 'flash', 'switch'] as const;
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#/, '');
   if ((SIMPLE as readonly string[]).includes(h)) return { name: h } as Route;
-  const m = /^(unit|check|drill|ox|result|cards)-([a-z0-9-]+)$/.exec(h);
+  const m = /^(unit|check|drill|ox|result|cards|tables)-([a-z0-9-]+)$/.exec(h);
   if (m) return { name: m[1], id: m[2] } as Route;
   return { name: 'home' };
 }

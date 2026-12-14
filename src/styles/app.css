@@ -1648,6 +1648,36 @@ textarea.input {
   gap: 10px;
 }
 
+/* ---------- 整理の表の一覧 ---------- */
+/* 単元ごとの区切り。カードにしない（スマートフォンの幅で、表に使える横幅を残す） */
+.tables-unit {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+/* 「単元から探す」で動かしたとき、見出しが上の帯に隠れないようにする。
+   このページでは単元名が区切りなので、要点の見出し（h3）より大きくする */
+.tables-unit > .section-title {
+  font-size: 1.1875rem;
+  scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px));
+}
+.tables-unit .points h3 {
+  font-size: 1rem;
+}
+.tables-jump__list {
+  display: flex;
+  flex-direction: column;
+}
+.tables-jump__list li + li {
+  border-top: 1px solid var(--line);
+}
+.tables-jump__list .linklike {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  text-align: left;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .btn,
   .choice,

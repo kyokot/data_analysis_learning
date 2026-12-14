@@ -11,6 +11,7 @@ import { CheckPage, DrillPage, ReviewPage } from './pages/QuizPages.tsx';
 import { RoutePage } from './pages/RoutePage.tsx';
 import { ScopePage } from './pages/ScopePage.tsx';
 import { StatementPage } from './pages/StatementPage.tsx';
+import { TablesPage } from './pages/TablesPage.tsx';
 import { CardsHub, FlashRun } from './pages/CardsPage.tsx';
 import { ChooserPage } from './pages/ChooserPage.tsx';
 import { UnitPage } from './pages/UnitPage.tsx';
@@ -36,7 +37,7 @@ const NAV: { key: string; label: string; to: Route; match: Route['name'][] }[] =
   { key: 'cards', label: 'カード', to: { name: 'cards' }, match: ['cards', 'flash'] },
   { key: 'mock', label: '模試', to: { name: 'mock' }, match: ['mock', 'mockrun', 'result'] },
   { key: 'progress', label: '進み具合', to: { name: 'progress' }, match: ['progress'] },
-  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'scope', 'switch'] },
+  { key: 'library', label: '資料室', to: { name: 'library' }, match: ['library', 'guide', 'data', 'about', 'figures', 'tables', 'scope', 'switch'] },
 ];
 
 /** 問題を解いている間は、ナビを隠して集中できるようにする */
@@ -76,6 +77,8 @@ function Page({ route }: { route: Route }) {
       return <AboutPage />;
     case 'figures':
       return <FiguresPage />;
+    case 'tables':
+      return <TablesPage id={route.id} />;
     case 'scope':
       return <ScopePage />;
     case 'cards':
