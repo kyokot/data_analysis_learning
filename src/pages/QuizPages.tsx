@@ -203,6 +203,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
         items={start.items}
         initial={start.initial}
         header={head}
+        inPlace={changed}
         onAnswer={(index, a) => {
           // テストを始めたあとで、進み具合の記録が消された・戻された（別のタブで。このページは開いたまま）:
           // このテストの答えは、いまの記録のものとしては使えない。この答えは記録せず、テストも続けない（知らせとボタンを出す）
