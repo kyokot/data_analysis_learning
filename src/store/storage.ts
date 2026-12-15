@@ -11,7 +11,7 @@
  */
 import type { Grade, QualificationId } from '../content/types.ts';
 import { addDays, isValidDateStr, toDateStr } from '../engine/dates.ts';
-import { RULES, emptyProgress, type Progress, type UnitProgress, type UnitStatus } from '../engine/model.ts';
+import { RULES, emptyProgress, isCheckId, type Progress, type UnitProgress, type UnitStatus } from '../engine/model.ts';
 import { isSelectable, QUALIFICATIONS, type QualificationMeta } from '../qualifications.ts';
 
 /** 統計検定の記録の保存場所（資格を選べるようになる前から使っている。変えない） */
@@ -66,7 +66,13 @@ export function sanitizeProgress(raw: unknown, meta: GoalRules = legacyPlace()!)
       if (isObj(mt) && typeof mt.stage === 'number' && isValidDateStr(mt.due)) u.maintain = { stage: Math.max(0, Math.floor(mt.stage)), due: mt.due };
       const lc = v.lastCheck;
       if (isObj(lc) && isValidDateStr(lc.date) && typeof lc.correct === 'number' && typeof lc.total === 'number' && Array.isArray(lc.questionIds)) {
-        u.lastCheck = { date: lc.date, correct: lc.correct, total: lc.total, questionIds: lc.questionIds.filter((x): x is string => typeof x === 'string') };
+        u.lastCheck = {
+          date: lc.date,
+          correct: lc.correct,
+          total: lc.total,
+          questionIds: lc.questionIds.filter((x): x is string => typeof x === 'string'),
+          ...(isCheckId(lc.id) ? { id: lc.id } : {}),
+        };
       }
       // 合格済みなのに定着チェックの日付が無いと、永久に定着しない。今日出せるようにする
       if (u.status === 'passed' && !u.confirmDue) u.confirmDue = toDateStr(new Date());

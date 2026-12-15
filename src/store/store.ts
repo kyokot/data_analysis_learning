@@ -8,6 +8,8 @@ import type { QualificationId } from '../content/types.ts';
 import { toDateStr, type DateStr } from '../engine/dates.ts';
 import { emptyProgress, type Progress } from '../engine/model.ts';
 import { QUALIFICATIONS, qualificationMeta, type QualificationMeta } from '../qualifications.ts';
+import { checkSessions } from './checkSession.ts';
+import { recordEpochs } from './recordEpoch.ts';
 import { loadProgress, readRecord, sanitizeProgress, saveProgress, type BackupRecords } from './storage.ts';
 
 /** いま開いている資格（まだ選んでいなければ null） */
@@ -191,6 +193,11 @@ export function markBackedUp(today: DateStr, ids: readonly QualificationId[]): v
  */
 export function restoreRecords(records: BackupRecords, today: DateStr): QualificationId[] {
   const unsaved: QualificationId[] = [];
+  // 置き換える資格の、受けている途中の確認テストは忘れる（その答えは、戻した記録には入っていない）
+  const replaced = QUALIFICATIONS.filter((q) => records[q.id]).map((q) => q.id);
+  checkSessions.forget(replaced);
+  // 別のタブで受けている途中のテストも、続きから始めさせない（記録の代を進める。そのタブは、次に答えたとき・「結果を見る」を押したとき・開き直したときに気づく）
+  recordEpochs.bump(replaced);
   for (const q of QUALIFICATIONS) {
     const p = records[q.id];
     if (!p) continue;
@@ -211,5 +218,9 @@ export function restoreRecords(records: BackupRecords, today: DateStr): Qualific
 /** 開いている資格の進み具合だけを消して、最初からやり直す（ほかの資格の記録には触れない） */
 export function resetActiveRecord(today: DateStr): void {
   if (!active) return;
+  // 受けている途中の確認テストも忘れる（その答えは、消した記録と一緒に無くなる）
+  checkSessions.forget([active.id]);
+  // 別のタブで受けている途中のテストも、続きから始めさせない（記録の代を進める）
+  recordEpochs.bump([active.id]);
   replaceProgress(emptyProgress(today, active.defaultGoal));
 }

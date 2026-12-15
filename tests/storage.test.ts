@@ -687,6 +687,35 @@ describe('バックアップ・復元・やり直し', () => {
     expect(stored(STORAGE_KEY)).toEqual(emptyProgress(TODAY, 3));
     expect(stored(app.tn.storageKey)).toEqual(emptyProgress(TODAY, 1));
   });
+  it('やり直しと復元は、その資格の、受けている途中の確認テストを忘れる（ほかの資格の分は残す）', async () => {
+    const { app, a } = await twoRecords();
+    // store.ts が使っているのと同じ置き場所
+    const { checkSessions } = await import('../src/store/checkSession.ts');
+    const { recordEpochs } = await import('../src/store/recordEpoch.ts');
+    const epochs = () => [recordEpochs.get('toukei'), recordEpochs.get('takken')];
+    const [t0, k0] = epochs() as [number, number];
+    const test = (qualification: string) => ({ qualification, unitId: 'a1', day: TODAY, epoch: 0, id: 't-1', questionIds: ['q1', 'q2'], answers: [{ questionId: 'q1', choice: 0 }], index: 0 });
+    checkSessions.put(1, test('toukei'), 1);
+    checkSessions.put(2, test('takken'), 2);
+    // 開いているのは統計検定: 統計検定のテストだけを忘れる
+    app.store.resetActiveRecord(TODAY);
+    expect(checkSessions.get(1)).toBeNull();
+    expect(checkSessions.get(2)).not.toBeNull();
+    // 記録の代も、その資格だけ進む（別のタブで受けている途中のテストを、続きから始めさせない）
+    expect(epochs()).toEqual([t0 + 1, k0]);
+    // 復元: バックアップに入っていた資格のテストだけを忘れる
+    checkSessions.put(3, test('toukei'), 3);
+    app.store.restoreRecords({ takken: oneGradeRecord() }, TODAY);
+    expect(checkSessions.get(2)).toBeNull();
+    expect(checkSessions.get(3)).not.toBeNull();
+    expect(epochs()).toEqual([t0 + 1, k0 + 1]);
+    app.store.restoreRecords({ toukei: a }, TODAY);
+    expect(checkSessions.get(3)).toBeNull();
+    expect(epochs()).toEqual([t0 + 2, k0 + 1]);
+    // バックアップに何も入っていなければ、何も進めない
+    app.store.restoreRecords({}, TODAY);
+    expect(epochs()).toEqual([t0 + 2, k0 + 1]);
+  });
 });
 
 describe('資格を選ぶ前・最初の設定の前に復元する', () => {

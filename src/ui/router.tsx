@@ -3,6 +3,7 @@
  * サブパスに置いても、ファイルを直接開いても動くようにするため、パスは使わない。
  */
 import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { flashMoved } from './flash.ts';
 import { createScrollMemory, type ScrollMemory } from './scrollMemory.ts';
 
 export type Route =
@@ -63,8 +64,13 @@ if (typeof window !== 'undefined') {
   memory = scrollMemory;
   // 画面の描き直し（下の subscribe）より先に呼ばれるように、読み込んだときに登録する。
   // popstate は、アドレスが同じ項目へ履歴を飛んだとき（hashchange が出ない）のため。両方が出るときは、あとのほうは何もしない
-  window.addEventListener('popstate', () => scrollMemory.onNavigate());
-  window.addEventListener('hashchange', () => scrollMemory.onNavigate());
+  // 履歴の項目を数え直したあとで、1 回だけの知らせ（flash.ts）に、ページを移ったことを伝える
+  const moved = () => {
+    scrollMemory.onNavigate();
+    flashMoved(scrollMemory.entry());
+  };
+  window.addEventListener('popstate', moved);
+  window.addEventListener('hashchange', moved);
 }
 
 /** いまのページに「戻る」「進む」で来たか。開いたページが自分でスクロールを動かす前に確かめる（来たのなら動かさない） */
@@ -100,8 +106,16 @@ export function useEntry(): number {
 }
 
 /**
+ * useEntry の番号が、いまの履歴の項目のものか。プログラムからページを移った直後、ブラウザが知らせてくるまでの間は false
+ * （その間に画面を描くと、useEntry は離れる前の項目の番号を返す。知らせが来ると、正しい番号で描き直す）
+ */
+export function entrySettled(): boolean {
+  return memory?.settled() ?? true;
+}
+
+/**
  * 問題を解くページ。解いている間は、ナビを隠して集中できるようにする（App）。
- * 開き直すと最初の問題からになるので、「戻る」「進む」で来たときも上から見せる（useScrollRestore）。
+ * 開き直すと、問題の先頭から見せる画面になるので（確認テストは続きの問題、ほかは最初の問題）、「戻る」「進む」で来たときも上から見せる（useScrollRestore）。
  */
 export const FOCUS: Route['name'][] = ['check', 'review', 'drill', 'ox', 'mockrun', 'flash'];
 

@@ -156,7 +156,8 @@ export interface UnitProgress {
   /** 確認テストを受けた回数 */
   attempts: number;
   /** 直近の確認テスト */
-  lastCheck?: { date: DateStr; correct: number; total: number; questionIds: string[] };
+  /** id は、そのテストの番号（画面で受けたテストだけに付く。複製したタブが、同じテストを 2 回終えないための目印） */
+  lastCheck?: { date: DateStr; correct: number; total: number; questionIds: string[]; id?: string };
   passedOn?: DateStr;
   /** 定着チェックを出題できる最初の日 */
   confirmDue?: DateStr;
@@ -285,3 +286,22 @@ export const RULES = {
   cardSessionSize: 15,
   cardNewPerSession: 8,
 } as const;
+
+/** 確認テストの番号の長さの上限（壊れた値を読まないための目安） */
+const CHECK_ID_MAX = 40;
+
+/** 確認テストの番号として使える値か（空でない、短い文字列） */
+export function isCheckId(x: unknown): x is string {
+  return typeof x === 'string' && x.length > 0 && x.length <= CHECK_ID_MAX;
+}
+
+/**
+ * 新しい確認テストの番号。時刻と乱数から作る（同じ番号が 2 つのテストに付くことは、まず無い）。
+ * now はミリ秒、random は 0 以上 1 未満の数を返す関数
+ */
+export function newCheckId(now: number, random: () => number): string {
+  const part = Math.floor(random() * 36 ** 8)
+    .toString(36)
+    .padStart(8, '0');
+  return `${Math.max(0, Math.floor(now)).toString(36)}-${part}`;
+}

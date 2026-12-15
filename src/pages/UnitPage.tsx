@@ -309,7 +309,12 @@ export function UnitPage({ id }: { id: string }) {
           {content ? (
             <p>
               <Link to={{ name: 'drill', id }}>{gens.length ? 'この単元の問題を続けて解く（類題は数値が毎回変わる）' : 'この単元の問題を続けて解く'}</Link>
-              <span className="small muted">（合否には関係しない練習）</span>
+              <span className="small muted">
+                {up.status === 'new' || up.status === 'learning'
+                  ? // 合格の前に解くと、確認テストで、解説を読んだ問題に当たる。類題のある単元は、類題（数値違い）も混ざる
+                    `（合否には関係しない練習。確認テストと同じ問題${gens.length ? 'も出る' : 'から出る'}ので、確認テストのあとに使うのがおすすめです。間違えた問題は、明日の復習に出ます）`
+                  : '（合否には関係しない練習）'}
+              </span>
             </p>
           ) : null}
           {oxCount > 0 ? (

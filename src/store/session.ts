@@ -125,13 +125,14 @@ export function qualificationAfterRestore(file: BackupFile): QualificationId | n
  * 開いている資格の記録がバックアップにあれば、そのまま最初の画面へ移る。
  * なければ、バックアップにあった資格のうち、この端末で選べるものを開く（決め方は qualificationAfterRestore）。
  * 選べる資格の記録が 1 つも無ければ、何もしない（資格を切り替えず、「最後に開いた資格」も書き換えず、ページも移らない）。
+ * 戻り値は、その資格を開けたか（教材を読み込めなかったとき・開ける資格が無かったときは false）。
  */
-export function continueFromBackup(file: BackupFile): Promise<void> {
+export function continueFromBackup(file: BackupFile): Promise<boolean> {
   const id = qualificationAfterRestore(file);
-  if (!id) return Promise.resolve();
+  if (!id) return Promise.resolve(false);
   if (activeQualification()?.id === id) {
     if (typeof window !== 'undefined') navigate({ name: 'home' });
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
-  return switchQualification(id);
+  return switchQualification(id).then(() => session.status === 'ready' && session.id === id);
 }
