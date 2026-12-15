@@ -28,8 +28,10 @@ function Score({ correct, total }: { correct: number; total: number }) {
 
 /* ---------- 確認テスト ---------- */
 
-/** 「新しいテストを始める」のボタンを、出してから効かせるまでの時間（ミリ秒） */
+/** 「新しいテストを始める」のボタンを、出してから押せるようにするまでの時間（ミリ秒） */
 const GATE_DELAY_MS = 600;
+/** 「新しいテストを始める」を押してから（続けて押したときは、最後に押してから）、1 問目を出すまでの時間（ミリ秒） */
+const GATE_SETTLE_MS = 500;
 
 export function CheckPage({ id }: { id: string }) {
   // テストは、履歴の項目ごとに 1 つ。「戻る」「進む」で別の項目へ移ったら、その項目のテストで作り直す（key）
@@ -110,16 +112,30 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   // 受けている途中で記録が変わったために作り直したテストは、1 問目をすぐには出さない（知らせを読んで、ボタンを押してから）。
   // 気づくのは、前のテストの選択肢か「結果を見る」を押したときなので、続けて押した 2 回目を、新しいテストの答えにしないため
   const [waiting, setWaiting] = useState(changed);
-  // ボタンは、出してから少しの間は効かせない。前のテストの選択肢があった所にボタンが出るので、
-  // 続けて押した 2 回目がボタンに当たっても、知らせを読まないうちに新しいテストを始めないため
-  const armed = useRef(false);
+  // ボタンは、出してから少しの間は押せない。押していた所の下にボタンが来ることがあるので、
+  // 続けて押した 2 回目がボタンに当たっても、知らせを読まないうちに新しいテストを始めないため。
+  // 知らせには、出したときにフォーカスを移す（押していた選択肢が無くなるので。読み上げと、キーボードの次の移動先のため）
+  const [armed, setArmed] = useState(false);
+  const gateNotice = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!waiting) return;
-    const timer = window.setTimeout(() => {
-      armed.current = true;
-    }, GATE_DELAY_MS);
+    gateNotice.current?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => setArmed(true), GATE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [waiting]);
+  // ボタンを押しても、1 問目はすぐには出さない。最後に押してから少し待つ（押すたびに、待ち時間を計り直す）。
+  // ボタンのあった所に 1 問目の選択肢が来ることがあるので、続けて押した 2 回目を、新しいテストの答えにしないため
+  const [presses, setPresses] = useState(0);
+  useEffect(() => {
+    if (!waiting || presses === 0) return;
+    const timer = window.setTimeout(() => setWaiting(false), GATE_SETTLE_MS);
+    const again = () => setPresses((n) => n + 1);
+    window.addEventListener('pointerdown', again, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', again, true);
+    };
+  }, [waiting, presses]);
   // 途中だったテストを終わりにした知らせは、1 回だけ出す（覚えてあった古いテストは、ここで忘れる。再読み込みのたびには出さない）
   useEffect(() => {
     if (start.dropped) checkSessions.clear(entry);
@@ -162,14 +178,10 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
           <p className="eyebrow">確認テスト</p>
           <h1 className="page-title">{unit.title}</h1>
         </div>
-        <p className="notice">進み具合の記録が変わったので、受けていたテストは終わりにしました（別のタブで、記録を消したか、バックアップから戻したためです）。</p>
-        <button
-          type="button"
-          className="btn btn--primary btn--block"
-          onClick={() => {
-            if (armed.current) setWaiting(false);
-          }}
-        >
+        <p className="notice" tabIndex={-1} ref={gateNotice}>
+          進み具合の記録が変わったので、受けていたテストは終わりにしました（別のタブで、記録を消したか、バックアップから戻したためです）。
+        </p>
+        <button type="button" className="btn btn--primary btn--block" disabled={!armed} aria-busy={presses > 0} onClick={() => setPresses((n) => n + 1)}>
           新しいテストを始める
         </button>
       </div>
@@ -198,7 +210,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
         }
         onAnswer={(index, a) => {
           // テストを始めたあとで、進み具合の記録が消された・戻された（別のタブで。このページは開いたまま）:
-          // ここまでの答えは、いまの記録に無い。このテストは続けずに、知らせを出して新しいテストを始める
+          // このテストの答えは、いまの記録のものとしては使えない。この答えは記録せず、テストも続けない（知らせとボタンを出す）
           if (recordEpochs.get(qualification.id) !== start.epoch) {
             onChanged();
             return;

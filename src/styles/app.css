@@ -503,6 +503,10 @@ body::before {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* 押したあと、次の画面を出すまでの間（確認テストの「新しいテストを始める」） */
+.btn[aria-busy='true'] {
+  opacity: 0.5;
+}
 .linklike {
   background: none;
   border: none;
