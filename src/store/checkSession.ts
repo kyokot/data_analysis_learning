@@ -8,6 +8,9 @@
  * - 書き込みに失敗したら、保存してある分をすべて消して、メモリに切り替える。
  *   古い状態だけが残ると、再読み込みのあとで、答えた問題にもう一度答えることになる（答えは 1 問ごとに記録しているので、二重に数えてしまう）。
  * - 新しい順に KEEP 件だけ残す（最後に書いた時刻で比べる）。
+ * - 進み具合を消したとき・バックアップから戻したときは、その資格の分を忘れる（forget）。
+ *   覚えてある答えは、もう進み具合の記録に入っていないので、続きから受けさせない。
+ *   別のタブで消した・戻したときにも続きから始めないように、開くときにも、答えが記録に入っているかを確かめる（decideCheckOpening）。
  *
  * window には触らない（保存先は呼び出し側が渡す。テストで作り物を渡せるように）。
  */
@@ -97,6 +100,8 @@ export interface CheckSessions {
   put(entry: number, record: Omit<CheckRecord, 'at'>, now: number): void;
   /** この履歴の項目のテストを忘れる（すぐにもう一度受けるとき） */
   clear(entry: number): void;
+  /** これらの資格のテストを、すべて忘れる（進み具合を消したとき・バックアップから戻したとき） */
+  forget(qualifications: readonly string[]): void;
 }
 
 export function createCheckSessions(storage: KeyValue | null): CheckSessions {
@@ -151,7 +156,54 @@ export function createCheckSessions(storage: KeyValue | null): CheckSessions {
       const all = new Map(load());
       if (all.delete(String(entry))) save(all);
     },
+    forget(qualifications) {
+      const all = load();
+      const kept = new Map([...all.entries()].filter(([, record]) => !qualifications.includes(record.qualification)));
+      if (kept.size !== all.size) save(kept);
+    },
   };
+}
+
+/** 覚えてあるテストを、この履歴の項目でどう開くか */
+export type CheckOpening =
+  /** 終えたテストの結果を見せる。stale は、その答えがいまの進み具合に入っていないとき（結果は、その日の記録としてだけ見せる） */
+  | { kind: 'result'; record: CheckRecord & { result: CheckResultView }; stale: boolean }
+  /** 続きから */
+  | { kind: 'resume'; record: CheckRecord }
+  /** 新しいテスト。dropped は、途中だったテストを終わりにしたとき（day: 別の日だった。changed: 記録か教材が変わっていた） */
+  | { kind: 'new'; dropped?: { day: DateStr; reason: 'day' | 'changed' } };
+
+export interface CheckOpenContext {
+  /** いま開いている資格と単元 */
+  qualification: string;
+  unitId: string;
+  today: DateStr;
+  /** いまも、この単元の確認テストに出せる問題か */
+  isCheckQuestion(questionId: string): boolean;
+  /** その問題に最後に答えた日（進み具合の記録から。答えていなければ undefined） */
+  lastAnswered(questionId: string): DateStr | undefined;
+}
+
+/**
+ * 覚えてあるテストの開き方を決める（読むだけ）。
+ *  - 別の資格・別の単元の記録は使わない
+ *  - 終えたテストは、結果を見せる
+ *  - 途中のテストを続けられるのは、始めたのが今日で、答えが進み具合の記録に入っていて、問題がいまも出せるとき
+ *  - 続けられないときは、新しいテスト。1 問でも答えていたら、終わりにした理由を伝える
+ */
+export function decideCheckOpening(stored: CheckRecord | null, ctx: CheckOpenContext): CheckOpening {
+  if (!stored || stored.qualification !== ctx.qualification || stored.unitId !== ctx.unitId) return { kind: 'new' };
+  // 覚えてある答えが、いまの進み具合にも入っているか（消した・前のバックアップに戻したあとは、入っていない）
+  const recorded = stored.answers.every((a) => {
+    const last = ctx.lastAnswered(a.questionId);
+    return last !== undefined && last >= stored.day;
+  });
+  if (stored.result) return { kind: 'result', record: { ...stored, result: stored.result }, stale: !recorded };
+  if (stored.answers.length === 0) return { kind: 'new' };
+  if (!recorded) return { kind: 'new', dropped: { day: stored.day, reason: 'changed' } };
+  if (stored.day !== ctx.today) return { kind: 'new', dropped: { day: stored.day, reason: 'day' } };
+  if (!stored.questionIds.every((q) => ctx.isCheckQuestion(q))) return { kind: 'new', dropped: { day: stored.day, reason: 'changed' } };
+  return { kind: 'resume', record: stored };
 }
 
 /** このタブの sessionStorage を使う置き場所（使えなければ、メモリ） */

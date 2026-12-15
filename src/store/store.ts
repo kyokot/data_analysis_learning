@@ -8,6 +8,7 @@ import type { QualificationId } from '../content/types.ts';
 import { toDateStr, type DateStr } from '../engine/dates.ts';
 import { emptyProgress, type Progress } from '../engine/model.ts';
 import { QUALIFICATIONS, qualificationMeta, type QualificationMeta } from '../qualifications.ts';
+import { checkSessions } from './checkSession.ts';
 import { loadProgress, readRecord, sanitizeProgress, saveProgress, type BackupRecords } from './storage.ts';
 
 /** いま開いている資格（まだ選んでいなければ null） */
@@ -191,6 +192,8 @@ export function markBackedUp(today: DateStr, ids: readonly QualificationId[]): v
  */
 export function restoreRecords(records: BackupRecords, today: DateStr): QualificationId[] {
   const unsaved: QualificationId[] = [];
+  // 置き換える資格の、受けている途中の確認テストは忘れる（その答えは、戻した記録には入っていない）
+  checkSessions.forget(QUALIFICATIONS.filter((q) => records[q.id]).map((q) => q.id));
   for (const q of QUALIFICATIONS) {
     const p = records[q.id];
     if (!p) continue;
@@ -211,5 +214,7 @@ export function restoreRecords(records: BackupRecords, today: DateStr): Qualific
 /** 開いている資格の進み具合だけを消して、最初からやり直す（ほかの資格の記録には触れない） */
 export function resetActiveRecord(today: DateStr): void {
   if (!active) return;
+  // 受けている途中の確認テストも忘れる（その答えは、消した記録と一緒に無くなる）
+  checkSessions.forget([active.id]);
   replaceProgress(emptyProgress(today, active.defaultGoal));
 }

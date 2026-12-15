@@ -9,7 +9,7 @@ import { emptyProgress, RULES, unitProgress, type Course, type Progress } from '
 import { answerMock, checkNeed, completeCheck, completeConfirm, failStreak, finishCheck, finishMock, recordAnswer, startMock, updateSettings, type Answer } from '../src/engine/progress.ts';
 import { seededRng } from '../src/engine/rng.ts';
 import { buildMock, pickCheckQuestions, pickConfirmQuestions } from '../src/engine/select.ts';
-import { CHECK_SESSION_KEY, createCheckSessions, KEEP, parseCheckRecord, type CheckRecord, type KeyValue } from '../src/store/checkSession.ts';
+import { CHECK_SESSION_KEY, createCheckSessions, decideCheckOpening, KEEP, parseCheckRecord, type CheckOpenContext, type CheckRecord, type KeyValue } from '../src/store/checkSession.ts';
 import { clock } from '../src/ui/clock.ts';
 import { clearFlash, flashFor, flashMoved, setFlash } from '../src/ui/flash.ts';
 import { fixtureCourse } from './fixture.ts';
@@ -145,6 +145,27 @@ describe('確認テストの結果の文（終えた時点で決める）', () =
     const one = view(ready, 'a2', 3, D0);
     expect(view(one.progress, 'a2', 3, D0).view).toMatchObject({ twice: true });
     expect(view(one.progress, 'a2', 3, D0).view.prereq).toBeUndefined();
+  });
+  it('まだ合格していない前提の単元が 2 つあれば、先に書いてあるほうを添える', () => {
+    // a2 の前提を a1・b1 の 2 つにした教材で確かめる
+    const two: Course = { ...course, units: new Map(course.units) };
+    two.units.set('a2', { ...course.units.get('a2')!, prerequisites: ['a1', 'b1'] });
+    const fail = (p: Progress) => {
+      const answers = answersFor(two, p, 'a2', 3);
+      const outcome = completeCheck(two, p, 'a2', answers, D0);
+      return { progress: outcome.progress, view: checkResultView(two, p, 'a2', outcome, D0) };
+    };
+    const first = fail(start());
+    expect(fail(first.progress).view).toMatchObject({ twice: true, prereq: 'a1' });
+  });
+  it('合格済みの単元の受け直しで届かなかった回も、「続けて届かなかった」回に数える', () => {
+    // 合格 → 受け直しで届かない（kept）→ 定着チェックに届かず学習中に戻る → 確認テストに届かない: 確認テストに 2 回続けて届いていないので、案内を出す
+    const passed = view(start(), 'a1', 0, D0).progress;
+    const kept = view(passed, 'a1', 3, D0);
+    expect(kept.view).toMatchObject({ kind: 'kept', twice: false });
+    const demoted = completeConfirm(course, kept.progress, 'a1', pickConfirmQuestions(course, kept.progress, 'a1', seededRng(1)).map((q) => ({ questionId: q.id, choice: (q.answer + 1) % 4 })), D1).progress;
+    expect(unitProgress(demoted, 'a1').status).toBe('learning');
+    expect(view(demoted, 'a1', 3, D1).view).toMatchObject({ kind: 'retry', twice: true });
   });
   it('failStreak: 合格なら 0、直前のテストにも届かなかったなら 2', () => {
     expect(failStreak({}, true)).toBe(0);
@@ -423,6 +444,7 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
       { ...ok, index: 3 },
       { ...ok, answers: [], index: 1 },
       { ...ok, answers: full, index: 0 },
+      { ...ok, answers: full.slice(0, 2), index: 0 },
       { ...ok, at: Number.NaN },
       { ...ok, at: undefined },
       // 結果があるのに、答えがそろっていない
@@ -433,6 +455,7 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
       { ...ok, answers: full, index: 2, result: { ...result, correct: 4 } },
       { ...ok, answers: full, index: 2, result: { ...result, doneOn: 'today' } },
       { ...ok, answers: full, index: 2, result: { ...result, passed: 'yes' } },
+      { ...ok, answers: full, index: 2, result: { ...result, twice: 'no' } },
       { ...ok, answers: full, index: 2, result: { ...result, prereq: 3 } },
       { ...ok, answers: full, index: 2, result: 'x' },
     ];
@@ -440,6 +463,111 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
     expect(parseCheckRecord({ ...ok, answers: full, index: 2, result: { ...result, prereq: 'a0', extra: 1 } })!.result).toEqual({ ...result, prereq: 'a0' });
     // 余分な項目は捨てる
     expect(parseCheckRecord({ ...ok, extra: 1 })).toEqual(ok);
+  });
+});
+
+describe('覚えてある確認テストの開き方（decideCheckOpening）と、資格ごとに忘れる（forget）', () => {
+  const record = (over: Partial<CheckRecord> = {}): CheckRecord => ({
+    qualification: 'toukei',
+    unitId: 'a1',
+    day: D0,
+    questionIds: ['a1-q01', 'a1-q02', 'a1-q03'],
+    answers: [
+      { questionId: 'a1-q01', choice: 2 },
+      { questionId: 'a1-q02', choice: null },
+    ],
+    index: 1,
+    at: 1,
+    ...over,
+  });
+  /** いまの進み具合で、それぞれの問題に最後に答えた日 */
+  const ctx = (last: Record<string, string | undefined>, over: Partial<CheckOpenContext> = {}): CheckOpenContext => ({
+    qualification: 'toukei',
+    unitId: 'a1',
+    today: D0,
+    isCheckQuestion: () => true,
+    lastAnswered: (q) => last[q],
+    ...over,
+  });
+  const answered = { 'a1-q01': D0, 'a1-q02': D0 };
+  const done = {
+    answers: [
+      { questionId: 'a1-q01', choice: 2 },
+      { questionId: 'a1-q02', choice: null },
+      { questionId: 'a1-q03', choice: 0 },
+    ],
+    index: 2,
+    result: { correct: 2, total: 3, need: 3, passed: false, kind: 'retry' as const, twice: false, doneOn: D0 },
+  };
+
+  it('覚えていない・別の資格・別の単元なら、新しいテスト（知らせは出さない）', () => {
+    expect(decideCheckOpening(null, ctx(answered))).toEqual({ kind: 'new' });
+    expect(decideCheckOpening(record({ qualification: 'takken' }), ctx(answered))).toEqual({ kind: 'new' });
+    expect(decideCheckOpening(record({ unitId: 'a2' }), ctx(answered))).toEqual({ kind: 'new' });
+    // 1 問も答えていない記録は、途中のテストとして扱わない
+    expect(decideCheckOpening(record({ answers: [], index: 0, day: addDays(D0, -1) }), ctx({}))).toEqual({ kind: 'new' });
+  });
+  it('今日始めて、答えが記録に入っていて、問題がいまも出せるなら、続きから', () => {
+    const r = record();
+    expect(decideCheckOpening(r, ctx(answered))).toEqual({ kind: 'resume', record: r });
+  });
+  it('別の日に始めたテストは終わりにして、その日付を伝える', () => {
+    expect(decideCheckOpening(record(), ctx(answered, { today: D1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'day' } });
+  });
+  it('答えがいまの記録に入っていなければ（記録を消した・前のバックアップに戻した）、続きから始めない', () => {
+    // 1 問でも記録に無い・記録のほうが古い
+    for (const last of [{}, { 'a1-q01': D0 }, { 'a1-q01': D0, 'a1-q02': addDays(D0, -1) }]) {
+      expect(decideCheckOpening(record(), ctx(last))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+    }
+    // 別の日でも、記録に入っていないなら「記録に入っています」とは言わない
+    expect(decideCheckOpening(record(), ctx({}, { today: D1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+  });
+  it('出した問題が、もう確認テストの問題でなければ（教材が変わった）、続きから始めない', () => {
+    const c = ctx(answered, { isCheckQuestion: (q) => q !== 'a1-q03' });
+    expect(decideCheckOpening(record(), c)).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+  });
+  it('終えたテストは結果を見せる。答えがいまの記録に入っていなければ、その印（stale）を付ける', () => {
+    const r = record(done);
+    const all = { ...answered, 'a1-q03': D0 };
+    expect(decideCheckOpening(r, ctx(all))).toEqual({ kind: 'result', record: r, stale: false });
+    // 別の日に開いても、あとで同じ問題に答えていても、結果は見せる
+    expect(decideCheckOpening(r, ctx({ ...all, 'a1-q01': D1 }, { today: D1 }))).toMatchObject({ kind: 'result', stale: false });
+    // 記録を消したあと・問題が無くなったあとでも、結果は見せる（印を付ける／問題の有無は見ない）
+    expect(decideCheckOpening(r, ctx({}))).toMatchObject({ kind: 'result', stale: true });
+    expect(decideCheckOpening(r, ctx(all, { isCheckQuestion: () => false }))).toMatchObject({ kind: 'result', stale: false });
+  });
+  it('forget: 指定した資格のテストだけを忘れる。該当が無ければ、何も書かない', () => {
+    const data = new Map<string, string>();
+    let sets = 0;
+    const storage: KeyValue = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => {
+        sets++;
+        data.set(k, v);
+      },
+      removeItem: (k) => void data.delete(k),
+    };
+    const sessions = createCheckSessions(storage);
+    const { at: _at, ...toukei } = record();
+    sessions.put(1, toukei, 10);
+    sessions.put(2, { ...toukei, qualification: 'takken', unitId: 'g1' }, 20);
+    sessions.put(3, { ...toukei, unitId: 'a2' }, 30);
+    const before = sets;
+    sessions.forget(['other']);
+    expect(sets).toBe(before);
+    sessions.forget(['toukei']);
+    expect(sessions.get(1)).toBeNull();
+    expect(sessions.get(3)).toBeNull();
+    expect(sessions.get(2)).toMatchObject({ qualification: 'takken' });
+    // 別の入れ物（再読み込みのあと）から読んでも、忘れたまま
+    expect(createCheckSessions(storage).get(1)).toBeNull();
+    // 保存先が無いとき（メモリ）でも同じ
+    const memory = createCheckSessions(null);
+    memory.put(1, toukei, 10);
+    memory.put(2, { ...toukei, qualification: 'takken' }, 20);
+    memory.forget(['toukei', 'takken']);
+    expect(memory.get(1)).toBeNull();
+    expect(memory.get(2)).toBeNull();
   });
 });
 
