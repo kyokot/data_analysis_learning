@@ -3,7 +3,7 @@
  * あとで結果の画面を開き直しても（再読み込み・「戻る」）、そのあとの学習で文が変わらないようにするため。
  */
 import type { DateStr } from './dates.ts';
-import { isSupportUnit, unitProgress, type Course, type Progress } from './model.ts';
+import { isSupportUnit, unitProgress, type Course, type Progress, type UnitProgress } from './model.ts';
 import { missingPrerequisites } from './planner.ts';
 import { checkNeed, failStreak, type CheckOutcome } from './progress.ts';
 
@@ -48,4 +48,23 @@ export function checkResultView(course: Course, before: Progress, unitId: string
   const twice = failStreak(prev, false) >= 2;
   const prereq = twice && unit ? missingPrerequisites(course, outcome.progress, unit)[0]?.id : undefined;
   return { ...base, kind: 'retry', twice, ...(prereq ? { prereq } : {}) };
+}
+
+/**
+ * もう終えてあるテストの結果を、記録を変えずに見せるときの内容（複製したタブなどで、同じテストを終えようとしたとき。
+ * progress.ts の isFinishedCheck）。now は、いまの進み具合（そのテストの結果が、もう入っている）。last は、その単元の直前のテスト。
+ * 「2 回続けて」の案内は出さない（直前のテストは、このテスト自身なので、続けて届かなかったかどうかは、もう分からない）。
+ * 終えた日は、はじめに終えた日
+ */
+export function repeatedCheckView(course: Course, now: Progress, unitId: string, last: NonNullable<UnitProgress['lastCheck']>): CheckResultView {
+  const unit = course.units.get(unitId);
+  const status = unitProgress(now, unitId).status;
+  const need = checkNeed(last.total);
+  const passed = last.total > 0 && last.correct >= need;
+  const base = { correct: last.correct, total: last.total, need, passed, twice: false, doneOn: last.date };
+  if (passed) {
+    const kind: CheckResultKind = unit && isSupportUnit(course, unit) ? 'support' : status === 'mastered' ? 'mastered' : 'passed';
+    return { ...base, kind };
+  }
+  return { ...base, kind: status === 'passed' || status === 'mastered' ? 'kept' : 'retry' };
 }

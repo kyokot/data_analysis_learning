@@ -120,6 +120,20 @@ export function failStreak(prev: Pick<UnitProgress, 'lastCheck'>, passed: boolea
 }
 
 /**
+ * このテストを、もう終えてあるか（複製したタブなどで、同じテストの「結果を見る」をもう一度押したとき）。
+ * 直前に終えたテストが、同じ問題を同じ順に出していて、正解数も同じで、終えた日がこのテストを始めた日以後なら、同じテスト。
+ * 別のテストが、直前のテストと同じ問題の並びになることは無い
+ * （直前のテストに出なかった問題を先に出す。練習用の問題は、どの単元も 1 回の問題数より多い）。
+ * startedOn は、このテストを始めた日
+ */
+export function isFinishedCheck(course: Course, prev: Pick<UnitProgress, 'lastCheck'>, answers: Answer[], startedOn: DateStr): boolean {
+  const last = prev.lastCheck;
+  if (!last || answers.length === 0 || last.date < startedOn) return false;
+  if (last.questionIds.length !== answers.length || !answers.every((a, i) => last.questionIds[i] === a.questionId)) return false;
+  return last.total === answers.length && last.correct === answers.filter((a) => isCorrect(course, a)).length;
+}
+
+/**
  * 復習の中の定着チェック・おさらいを終えた結果。
  * applied は、この結果で単元の状態や予定を変えたかどうか。変えないのは、その単元の分をもう済ませていたとき
  * （2 つのタブで同じ復習を終えた、など）。答えそのものは、どちらの場合も記録する。
@@ -142,7 +156,8 @@ export function completeCheck(course: Course, p: Progress, unitId: string, answe
 
 /**
  * 確認テストを終えたときに、単元の状態を決める。答えそのものは、ここでは記録しない（1 問ごとに記録してある）。
- * 途中でやめたテストは、ここを通らないので、単元の状態・受けた回数・直前のテストの問題は変わらない
+ * 途中でやめたテストは、ここを通らないので、受けた回数・直前のテストの問題は変わらない
+ * （未着手の単元は、1 問目の答えで学習中になる。recordCheckAnswer）
  */
 export function finishCheck(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): CheckOutcome {
   const unit = course.units.get(unitId);
@@ -224,6 +239,14 @@ export function completeMaintenance(
 export function markOpened(p: Progress, unitId: string): Progress {
   const prev = unitProgress(p, unitId);
   return prev.status === 'new' ? withUnit(p, unitId, { status: 'learning' }) : p;
+}
+
+/**
+ * 確認テストの答えを 1 問記録する。未着手の単元は、学習中にする
+ * （途中でやめても、答えた分は記録に入る。そのとき、単元だけが「未着手」のまま残らないように）
+ */
+export function recordCheckAnswer(course: Course, p: Progress, unitId: string, a: Answer, today: DateStr): Progress {
+  return recordAnswer(course, markOpened(p, unitId), a, 'check', today);
 }
 
 /** 外部教材を開いたことを記録する（戻ってきたときの声かけに使う） */

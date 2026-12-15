@@ -3,13 +3,14 @@
  * 模試の「選ばなかった問題」の数え方、1 回だけの知らせ、時計の書き方。
  */
 import { describe, expect, it } from 'vitest';
-import { checkResultView } from '../src/engine/checkView.ts';
+import { checkResultView, repeatedCheckView } from '../src/engine/checkView.ts';
 import { addDays, toDateStr } from '../src/engine/dates.ts';
 import { emptyProgress, RULES, unitProgress, type Course, type Progress } from '../src/engine/model.ts';
-import { answerMock, checkNeed, completeCheck, completeConfirm, failStreak, finishCheck, finishMock, recordAnswer, startMock, updateSettings, type Answer } from '../src/engine/progress.ts';
+import { answerMock, checkNeed, completeCheck, completeConfirm, failStreak, finishCheck, finishMock, isFinishedCheck, recordAnswer, recordCheckAnswer, startMock, updateSettings, type Answer } from '../src/engine/progress.ts';
 import { seededRng } from '../src/engine/rng.ts';
 import { buildMock, pickCheckQuestions, pickConfirmQuestions } from '../src/engine/select.ts';
 import { CHECK_SESSION_KEY, createCheckSessions, decideCheckOpening, KEEP, parseCheckRecord, type CheckOpenContext, type CheckRecord, type KeyValue } from '../src/store/checkSession.ts';
+import { createRecordEpochs, RECORD_EPOCH_KEY } from '../src/store/recordEpoch.ts';
 import { clock } from '../src/ui/clock.ts';
 import { clearFlash, flashFor, flashMoved, setFlash } from '../src/ui/flash.ts';
 import { fixtureCourse } from './fixture.ts';
@@ -27,7 +28,7 @@ function answersFor(c: Course, p: Progress, unitId: string, wrong: number, seed 
 
 /** 画面と同じ順番: 1 問ごとに記録して、最後に単元の状態を決める */
 function stepwise(c: Course, p: Progress, unitId: string, answers: Answer[], today: string) {
-  const recorded = answers.reduce((acc, a) => recordAnswer(c, acc, a, 'check', today), p);
+  const recorded = answers.reduce((acc, a) => recordCheckAnswer(c, acc, unitId, a, today), p);
   return finishCheck(c, recorded, unitId, answers, today);
 }
 
@@ -71,11 +72,31 @@ describe('確認テスト: 答えを 1 問ごとに記録して、最後に単�
     const first = completeCheck(course, start(), 'a1', answersFor(course, start(), 'a1', 2), D0).progress;
     const answers = answersFor(course, first, 'a1', 1, 7);
     // 2 問だけ答えてやめる（1 問目は間違い）
-    const left = answers.slice(0, 2).reduce((acc, a) => recordAnswer(course, acc, a, 'check', D0), first);
+    const left = answers.slice(0, 2).reduce((acc, a) => recordCheckAnswer(course, acc, 'a1', a, D0), first);
     expect(left.units).toEqual(first.units);
     expect(left.days[D0]).toEqual({ answered: first.days[D0]!.answered + 2, correct: first.days[D0]!.correct + 1 });
     // 間違えた問題は、翌日の復習に回る
     expect(left.questions[answers[0]!.questionId]!.review).toEqual({ stage: 0, due: D1 });
+  });
+  it('未着手の単元は、確認テストの1問目に答えた時点で学習中になる（受けた回数・直前のテストは、まだ付かない）', () => {
+    const p = start();
+    expect(unitProgress(p, 'a1').status).toBe('new');
+    const answers = answersFor(course, p, 'a1', 1);
+    const one = recordCheckAnswer(course, p, 'a1', answers[0]!, D0);
+    expect(unitProgress(one, 'a1')).toMatchObject({ status: 'learning', attempts: 0 });
+    expect(unitProgress(one, 'a1').lastCheck).toBeUndefined();
+    // 答えの記録は、recordAnswer と同じ
+    expect(one.questions).toEqual(recordAnswer(course, p, answers[0]!, 'check', D0).questions);
+    expect(one.days).toEqual(recordAnswer(course, p, answers[0]!, 'check', D0).days);
+    // ほかの単元には触れない
+    expect(one.units['a2']).toBeUndefined();
+    // 出す日の来ている復習は、確認テストで正解しても進めない（進めるのは、復習で解いたとき）
+    const right = answersFor(course, p, 'a1', 0)[0]!;
+    const missed = recordCheckAnswer(course, p, 'a1', { ...right, choice: null }, D0);
+    expect(missed.questions[right.questionId]!.review).toEqual({ stage: 0, due: D1 });
+    const again = recordCheckAnswer(course, missed, 'a1', right, D1);
+    expect(again.questions[right.questionId]).toMatchObject({ seen: 2, correct: 1, review: { stage: 0, due: D1 } });
+    expect(recordAnswer(course, missed, right, 'review', D1).questions[right.questionId]!.review).not.toEqual({ stage: 0, due: D1 });
   });
   it('合格に要る正解数は、問題の数に合わせて決まる', () => {
     expect([5, 4, 3, 2, 1, 0].map(checkNeed)).toEqual([4, 4, 3, 2, 1, 0]);
@@ -306,6 +327,7 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
     qualification: 'toukei',
     unitId: 'a1',
     day: D0,
+    epoch: 0,
     questionIds: ['a1-q01', 'a1-q02', 'a1-q03'],
     answers: [{ questionId: 'a1-q01', choice: 2 }],
     index: 0,
@@ -463,6 +485,10 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
     expect(parseCheckRecord({ ...ok, answers: full, index: 2, result: { ...result, prereq: 'a0', extra: 1 } })!.result).toEqual({ ...result, prereq: 'a0' });
     // 余分な項目は捨てる
     expect(parseCheckRecord({ ...ok, extra: 1 })).toEqual(ok);
+    // 記録の代が無い・数でない記録は読まない
+    const { epoch: _epoch, ...noEpoch } = ok;
+    for (const b of [noEpoch, { ...ok, epoch: -1 }, { ...ok, epoch: 1.5 }, { ...ok, epoch: '0' }, { ...ok, epoch: null }]) expect(parseCheckRecord(b), JSON.stringify(b)).toBeNull();
+    expect(parseCheckRecord({ ...ok, epoch: 7 })!.epoch).toBe(7);
   });
 });
 
@@ -471,6 +497,7 @@ describe('覚えてある確認テストの開き方（decideCheckOpening）と�
     qualification: 'toukei',
     unitId: 'a1',
     day: D0,
+    epoch: 0,
     questionIds: ['a1-q01', 'a1-q02', 'a1-q03'],
     answers: [
       { questionId: 'a1-q01', choice: 2 },
@@ -485,6 +512,7 @@ describe('覚えてある確認テストの開き方（decideCheckOpening）と�
     qualification: 'toukei',
     unitId: 'a1',
     today: D0,
+    epoch: 0,
     isCheckQuestion: () => true,
     lastAnswered: (q) => last[q],
     ...over,
@@ -514,6 +542,14 @@ describe('覚えてある確認テストの開き方（decideCheckOpening）と�
   it('別の日に始めたテストは終わりにして、その日付を伝える', () => {
     expect(decideCheckOpening(record(), ctx(answered, { today: D1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'day' } });
   });
+  it('全部の問題に答えてあるテスト（「結果を見る」を押す前に閉じた）は、別の日でも、最後の問題から開く', () => {
+    const all = record({ questionIds: ['a1-q01', 'a1-q02'], answers: [{ questionId: 'a1-q01', choice: 1 }, { questionId: 'a1-q02', choice: null }], index: 1 });
+    expect(decideCheckOpening(all, ctx(answered, { today: D1 }))).toEqual({ kind: 'resume', record: all });
+    expect(decideCheckOpening(all, ctx(answered, { today: addDays(D0, 9) }))).toEqual({ kind: 'resume', record: all });
+    // 答えが記録に無ければ・問題が出せなくなっていれば、別の日でも続きから始めない
+    expect(decideCheckOpening(all, ctx({ 'a1-q01': D0 }, { today: D1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+    expect(decideCheckOpening(all, ctx(answered, { today: D1, isCheckQuestion: (q) => q !== 'a1-q02' }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+  });
   it('答えがいまの記録に入っていなければ（記録を消した・前のバックアップに戻した）、続きから始めない', () => {
     // 1 問でも記録に無い・記録のほうが古い
     for (const last of [{}, { 'a1-q01': D0 }, { 'a1-q01': D0, 'a1-q02': addDays(D0, -1) }]) {
@@ -521,6 +557,22 @@ describe('覚えてある確認テストの開き方（decideCheckOpening）と�
     }
     // 別の日でも、記録に入っていないなら「記録に入っています」とは言わない
     expect(decideCheckOpening(record(), ctx({}, { today: D1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+  });
+  it('記録の代が変わっていれば（別のタブで記録を消した・戻した）、同じ問題に答え直してあっても、続きから始めない', () => {
+    // 答えた日だけを見ると、「記録に入っている」と区別できない場合
+    expect(decideCheckOpening(record(), ctx(answered))).toMatchObject({ kind: 'resume' });
+    expect(decideCheckOpening(record(), ctx(answered, { epoch: 1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+    expect(decideCheckOpening(record({ epoch: 3 }), ctx(answered, { epoch: 2 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+    expect(decideCheckOpening(record({ epoch: 3 }), ctx(answered, { epoch: 3 }))).toMatchObject({ kind: 'resume' });
+    // 全部に答えてあるテストも同じ（別の日でも、今日でも）
+    const full = record({ answers: [...record().answers, { questionId: 'a1-q03', choice: 0 }], index: 2 });
+    const all = { ...answered, 'a1-q03': D1 };
+    expect(decideCheckOpening(full, ctx(all, { today: D1 }))).toMatchObject({ kind: 'resume' });
+    expect(decideCheckOpening(full, ctx(all, { today: D1, epoch: 1 }))).toEqual({ kind: 'new', dropped: { day: D0, reason: 'changed' } });
+    // 終えたテストの結果は、その日の記録としてだけ見せる
+    expect(decideCheckOpening(record(done), ctx(all, { epoch: 1 }))).toMatchObject({ kind: 'result', stale: true });
+    // 1 問も答えていないテストは、知らせなしに新しいテスト
+    expect(decideCheckOpening(record({ answers: [], index: 0 }), ctx({}, { epoch: 1 }))).toEqual({ kind: 'new' });
   });
   it('出した問題が、もう確認テストの問題でなければ（教材が変わった）、続きから始めない', () => {
     const c = ctx(answered, { isCheckQuestion: (q) => q !== 'a1-q03' });
@@ -568,6 +620,123 @@ describe('覚えてある確認テストの開き方（decideCheckOpening）と�
     memory.forget(['toukei', 'takken']);
     expect(memory.get(1)).toBeNull();
     expect(memory.get(2)).toBeNull();
+  });
+});
+
+describe('進み具合の記録の代（消す・戻すと進む）', () => {
+  const fake = () => {
+    const data = new Map<string, string>();
+    let sets = 0;
+    let fail = false;
+    const storage: KeyValue = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => {
+        sets++;
+        if (fail) throw new Error('quota');
+        data.set(k, v);
+      },
+      removeItem: (k) => void data.delete(k),
+    };
+    return { storage, data, sets: () => sets, failWrites: () => void (fail = true) };
+  };
+  it('はじめは 0。進めた資格だけが 1 つ進み、保存される（別の入れ物・別のタブからも読める）', () => {
+    const f = fake();
+    const a = createRecordEpochs(f.storage);
+    expect(a.get('toukei')).toBe(0);
+    a.bump(['toukei']);
+    a.bump(['toukei', 'takken']);
+    expect([a.get('toukei'), a.get('takken'), a.get('other')]).toEqual([2, 1, 0]);
+    expect(JSON.parse(f.data.get(RECORD_EPOCH_KEY)!)).toEqual({ toukei: 2, takken: 1 });
+    // 別のタブ（別の入れ物）が進めた分を、毎回読み直して拾う
+    const b = createRecordEpochs(f.storage);
+    expect(b.get('toukei')).toBe(2);
+    b.bump(['takken']);
+    expect(a.get('takken')).toBe(2);
+    // 空の指定では、何も書かない
+    const before = f.sets();
+    a.bump([]);
+    expect(f.sets()).toBe(before);
+  });
+  it('保存できない・保存先が無い・壊れているときも、例外にせず、このページの間は進んだ値を覚える', () => {
+    const f = fake();
+    const a = createRecordEpochs(f.storage);
+    a.bump(['toukei']);
+    f.failWrites();
+    a.bump(['toukei']);
+    expect(a.get('toukei')).toBe(2);
+    // 保存されているのは、失敗する前の値（別のタブからは 1 に見える）
+    expect(createRecordEpochs(f.storage).get('toukei')).toBe(1);
+    const none = createRecordEpochs(null);
+    none.bump(['takken']);
+    expect([none.get('takken'), none.get('toukei')]).toEqual([1, 0]);
+    for (const broken of ['x', '[]', 'null', '{"toukei":-1,"takken":1.5,"a":"2","b":1e12}']) {
+      const g = fake();
+      g.data.set(RECORD_EPOCH_KEY, broken);
+      const e = createRecordEpochs(g.storage);
+      expect(['toukei', 'takken', 'a', 'b'].map((q) => e.get(q)), broken).toEqual([0, 0, 0, 0]);
+      e.bump(['toukei']);
+      expect(e.get('toukei')).toBe(1);
+    }
+    // 読むと例外になる保存先
+    const throwing: KeyValue = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+      removeItem: () => undefined,
+    };
+    const t = createRecordEpochs(throwing);
+    expect(t.get('toukei')).toBe(0);
+    t.bump(['toukei']);
+    expect(t.get('toukei')).toBe(1);
+  });
+});
+
+describe('同じテストを 2 回終えない（複製したタブ）', () => {
+  const lookupAnswer = (qid: string) => practiceOf(course, 'a1').find((q) => q.id === qid)!.answer;
+  it('isFinishedCheck: 直前に終えたテストが、同じ問題・同じ順・同じ正解数で、始めた日以後に終えてあれば、同じテスト', () => {
+    const p = start();
+    const answers = answersFor(course, p, 'a1', 2);
+    const done = stepwise(course, p, 'a1', answers, D0).progress;
+    const unit = unitProgress(done, 'a1');
+    expect(isFinishedCheck(course, unit, answers, D0)).toBe(true);
+    // 別の日に終えてあっても、始めた日以後なら同じテスト（全部に答えて、別の日に押した）
+    expect(isFinishedCheck(course, { lastCheck: { ...unit.lastCheck!, date: D1 } }, answers, D0)).toBe(true);
+    // まだ終えていない・始めた日より前に終えたテスト・順番が違う・問題が違う・数が違う・正解数が違う
+    expect(isFinishedCheck(course, unitProgress(p, 'a1'), answers, D0)).toBe(false);
+    expect(isFinishedCheck(course, unit, answers, D1)).toBe(false);
+    expect(isFinishedCheck(course, unit, [...answers].reverse(), D0)).toBe(false);
+    expect(isFinishedCheck(course, unit, answers.slice(0, 4), D0)).toBe(false);
+    expect(isFinishedCheck(course, unit, [], D0)).toBe(false);
+    const flipped = answers.map((a, i) => (i === 0 ? { ...a, choice: lookupAnswer(a.questionId) } : a));
+    expect(isFinishedCheck(course, unit, flipped, D0)).toBe(false);
+    // 続けて受けた次のテストは、直前のテストと同じ問題の並びにならない
+    for (let seed = 1; seed <= 40; seed++) {
+      const next = answersFor(course, done, 'a1', 2, seed, D0);
+      expect(isFinishedCheck(course, unit, next, D0), `seed ${seed}`).toBe(false);
+    }
+  });
+  it('repeatedCheckView: 記録にある結果を、そのまま見せる（「2回続けて」は出さない。終えた日は、はじめに終えた日）', () => {
+    const p = start();
+    // 届かなかった（まだ合格していない単元）
+    const failed = stepwise(course, p, 'a1', answersFor(course, p, 'a1', 2), D0).progress;
+    expect(repeatedCheckView(course, failed, 'a1', unitProgress(failed, 'a1').lastCheck!)).toEqual({ correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0 });
+    // 合格（ふつうの単元）
+    const passed = stepwise(course, p, 'a1', answersFor(course, p, 'a1', 1), D0).progress;
+    expect(repeatedCheckView(course, passed, 'a1', unitProgress(passed, 'a1').lastCheck!)).toEqual({ correct: 4, total: 5, need: 4, passed: true, kind: 'passed', twice: false, doneOn: D0 });
+    // 合格済みの単元を受け直して届かなかった
+    const kept = stepwise(course, passed, 'a1', answersFor(course, passed, 'a1', 3, 7), D1).progress;
+    expect(repeatedCheckView(course, kept, 'a1', unitProgress(kept, 'a1').lastCheck!)).toMatchObject({ passed: false, kind: 'kept', twice: false, doneOn: D1 });
+    // 補習の単元の合格
+    const support = stepwise(course, p, 'm1', answersFor(course, p, 'm1', 0), D0).progress;
+    expect(repeatedCheckView(course, support, 'm1', unitProgress(support, 'm1').lastCheck!)).toMatchObject({ passed: true, kind: 'support' });
+    // 画面と同じ流れ: 2 回目の「結果を見る」では、記録を変えない
+    const answers = answersFor(course, p, 'a1', 2);
+    const first = stepwise(course, p, 'a1', answers, D0).progress;
+    expect(isFinishedCheck(course, unitProgress(first, 'a1'), answers, D0)).toBe(true);
+    expect(unitProgress(first, 'a1').attempts).toBe(1);
   });
 });
 

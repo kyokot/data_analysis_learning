@@ -10,7 +10,8 @@
  * - 新しい順に KEEP 件だけ残す（最後に書いた時刻で比べる）。
  * - 進み具合を消したとき・バックアップから戻したときは、その資格の分を忘れる（forget）。
  *   覚えてある答えは、もう進み具合の記録に入っていないので、続きから受けさせない。
- *   別のタブで消した・戻したときにも続きから始めないように、開くときにも、答えが記録に入っているかを確かめる（decideCheckOpening）。
+ *   別のタブで消した・戻したときにも続きから始めないように、開くときにも、記録の代（store/recordEpoch.ts）が
+ *   テストを始めたときと同じか、答えが記録に入っているかを確かめる（decideCheckOpening）。
  *
  * window には触らない（保存先は呼び出し側が渡す。テストで作り物を渡せるように）。
  */
@@ -26,6 +27,8 @@ export interface CheckRecord {
   unitId: string;
   /** テストを始めた日 */
   day: DateStr;
+  /** テストを始めたときの、進み具合の記録の代（store/recordEpoch.ts。消す・戻すと進む） */
+  epoch: number;
   /** 出した問題（出した順） */
   questionIds: string[];
   /** 答え（出した順。答えたところまで） */
@@ -67,8 +70,9 @@ function parseResult(raw: unknown, total: number): CheckResultView | undefined {
 /** 保存してあった 1 件を確かめる。形が合わなければ null（読んだ値をそのまま信じない） */
 export function parseCheckRecord(raw: unknown): CheckRecord | null {
   if (!isObject(raw)) return null;
-  const { qualification, unitId, day, questionIds, answers, index, result, at } = raw;
+  const { qualification, unitId, day, epoch, questionIds, answers, index, result, at } = raw;
   if (typeof qualification !== 'string' || typeof unitId !== 'string' || !isValidDateStr(day)) return null;
+  if (!isCount(epoch)) return null;
   if (!Array.isArray(questionIds) || questionIds.length === 0 || questionIds.length > MAX_QUESTIONS) return null;
   if (!questionIds.every((q): q is string => typeof q === 'string')) return null;
   if (new Set(questionIds).size !== questionIds.length) return null;
@@ -83,7 +87,7 @@ export function parseCheckRecord(raw: unknown): CheckRecord | null {
   // 見ている問題は、まだ答えていない最初の問題か、答えた直後の問題
   if (!isCount(index) || index >= questionIds.length || (parsed.length !== index && parsed.length !== index + 1)) return null;
   if (typeof at !== 'number' || !Number.isFinite(at)) return null;
-  const record: CheckRecord = { qualification, unitId, day, questionIds, answers: parsed, index, at };
+  const record: CheckRecord = { qualification, unitId, day, epoch, questionIds, answers: parsed, index, at };
   if (result !== undefined) {
     // 結果があるのは、全部に答えたテストだけ
     const view = parsed.length === questionIds.length ? parseResult(result, questionIds.length) : undefined;
@@ -178,6 +182,8 @@ export interface CheckOpenContext {
   qualification: string;
   unitId: string;
   today: DateStr;
+  /** この資格の、いまの進み具合の記録の代（store/recordEpoch.ts） */
+  epoch: number;
   /** いまも、この単元の確認テストに出せる問題か */
   isCheckQuestion(questionId: string): boolean;
   /** その問題に最後に答えた日（進み具合の記録から。答えていなければ undefined） */
@@ -189,19 +195,26 @@ export interface CheckOpenContext {
  *  - 別の資格・別の単元の記録は使わない
  *  - 終えたテストは、結果を見せる
  *  - 途中のテストを続けられるのは、始めたのが今日で、答えが進み具合の記録に入っていて、問題がいまも出せるとき
+ *  - 全部の問題に答えてあるテスト（「結果を見る」を押す前に閉じた）は、別の日でも、最後の問題から開く（答えた分の合否を、黙って捨てない）
  *  - 続けられないときは、新しいテスト。1 問でも答えていたら、終わりにした理由を伝える
  */
 export function decideCheckOpening(stored: CheckRecord | null, ctx: CheckOpenContext): CheckOpening {
   if (!stored || stored.qualification !== ctx.qualification || stored.unitId !== ctx.unitId) return { kind: 'new' };
-  // 覚えてある答えが、いまの進み具合にも入っているか（消した・前のバックアップに戻したあとは、入っていない）
-  const recorded = stored.answers.every((a) => {
-    const last = ctx.lastAnswered(a.questionId);
-    return last !== undefined && last >= stored.day;
-  });
+  // 覚えてある答えが、いまの進み具合にも入っているか（消した・前のバックアップに戻したあとは、入っていない）。
+  // 記録の代が変わっていれば、入っていない（そのあと同じ問題に答え直していても、このテストの答えではない）。
+  // 代が同じでも、答えた日を確かめる（代を保存できないブラウザで、別のタブが記録を消したとき）
+  const recorded =
+    stored.epoch === ctx.epoch &&
+    stored.answers.every((a) => {
+      const last = ctx.lastAnswered(a.questionId);
+      return last !== undefined && last >= stored.day;
+    });
   if (stored.result) return { kind: 'result', record: { ...stored, result: stored.result }, stale: !recorded };
   if (stored.answers.length === 0) return { kind: 'new' };
   if (!recorded) return { kind: 'new', dropped: { day: stored.day, reason: 'changed' } };
-  if (stored.day !== ctx.today) return { kind: 'new', dropped: { day: stored.day, reason: 'day' } };
+  // 別の日に続きを解かせない（答える問題が残っているときだけ。全部に答えてあれば、残りは「結果を見る」だけ）
+  const answeredAll = stored.answers.length === stored.questionIds.length;
+  if (stored.day !== ctx.today && !answeredAll) return { kind: 'new', dropped: { day: stored.day, reason: 'day' } };
   if (!stored.questionIds.every((q) => ctx.isCheckQuestion(q))) return { kind: 'new', dropped: { day: stored.day, reason: 'changed' } };
   return { kind: 'resume', record: stored };
 }
