@@ -17,6 +17,7 @@
  */
 import type { DateStr } from '../engine/dates.ts';
 import { isValidDateStr } from '../engine/dates.ts';
+import { isCheckId } from '../engine/model.ts';
 import type { CheckResultView } from '../engine/checkView.ts';
 import { CHECK_RESULT_KINDS } from '../engine/checkView.ts';
 import type { Answer } from '../engine/progress.ts';
@@ -29,6 +30,8 @@ export interface CheckRecord {
   day: DateStr;
   /** テストを始めたときの、進み具合の記録の代（store/recordEpoch.ts。消す・戻すと進む） */
   epoch: number;
+  /** テストの番号（始めたときに付ける。複製したタブは同じ番号を持つので、同じテストを 2 回終えない。engine/progress.ts の isFinishedCheck） */
+  id: string;
   /** 出した問題（出した順） */
   questionIds: string[];
   /** 答え（出した順。答えたところまで） */
@@ -70,9 +73,10 @@ function parseResult(raw: unknown, total: number): CheckResultView | undefined {
 /** 保存してあった 1 件を確かめる。形が合わなければ null（読んだ値をそのまま信じない） */
 export function parseCheckRecord(raw: unknown): CheckRecord | null {
   if (!isObject(raw)) return null;
-  const { qualification, unitId, day, epoch, questionIds, answers, index, result, at } = raw;
+  const { qualification, unitId, day, epoch, id, questionIds, answers, index, result, at } = raw;
   if (typeof qualification !== 'string' || typeof unitId !== 'string' || !isValidDateStr(day)) return null;
   if (!isCount(epoch)) return null;
+  if (!isCheckId(id)) return null;
   if (!Array.isArray(questionIds) || questionIds.length === 0 || questionIds.length > MAX_QUESTIONS) return null;
   if (!questionIds.every((q): q is string => typeof q === 'string')) return null;
   if (new Set(questionIds).size !== questionIds.length) return null;
@@ -87,7 +91,7 @@ export function parseCheckRecord(raw: unknown): CheckRecord | null {
   // 見ている問題は、まだ答えていない最初の問題か、答えた直後の問題
   if (!isCount(index) || index >= questionIds.length || (parsed.length !== index && parsed.length !== index + 1)) return null;
   if (typeof at !== 'number' || !Number.isFinite(at)) return null;
-  const record: CheckRecord = { qualification, unitId, day, epoch, questionIds, answers: parsed, index, at };
+  const record: CheckRecord = { qualification, unitId, day, epoch, id, questionIds, answers: parsed, index, at };
   if (result !== undefined) {
     // 結果があるのは、全部に答えたテストだけ
     const view = parsed.length === questionIds.length ? parseResult(result, questionIds.length) : undefined;

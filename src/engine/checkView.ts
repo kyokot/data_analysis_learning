@@ -5,7 +5,7 @@
 import type { DateStr } from './dates.ts';
 import { isSupportUnit, unitProgress, type Course, type Progress, type UnitProgress } from './model.ts';
 import { missingPrerequisites } from './planner.ts';
-import { checkNeed, failStreak, type CheckOutcome } from './progress.ts';
+import { checkNeed, failStreak, finishCheck, isFinishedCheck, type Answer, type CheckOutcome } from './progress.ts';
 
 /**
  * 結果の文の種類。
@@ -68,3 +68,38 @@ export function repeatedCheckView(course: Course, now: Progress, unitId: string,
   }
   return { ...base, kind: status === 'passed' || status === 'mastered' ? 'kept' : 'retry' };
 }
+
+/**
+ * 「結果を見る」を押したときに、することを決める（読むだけ。進み具合は、呼び出し側が書く）。
+ *  changed   テストを始めたあとで、進み具合の記録が消された・戻された（記録の代が違う。store/recordEpoch.ts）。
+ *            このテストの答えは、いまの記録のものではないので、終えない（呼び出し側が、新しいテストを始める）
+ *  repeated  このテストは、もう終えてある（複製したタブ）。記録は変えずに、記録にある結果を見せる
+ *  finished  テストを終える。progress は、単元の状態を決めたあとの進み具合
+ */
+export type CheckFinish = { kind: 'changed' } | { kind: 'repeated'; view: CheckResultView } | { kind: 'finished'; view: CheckResultView; progress: Progress };
+
+export function decideCheckFinish(
+  course: Course,
+  prev: Progress,
+  unitId: string,
+  answers: Answer[],
+  /** このテストの番号と、始めたときの記録の代 */
+  test: { id: string; epoch: number },
+  /** 今日の日付と、いまの記録の代 */
+  now: { today: DateStr; epoch: number },
+): CheckFinish {
+  if (test.epoch !== now.epoch) return { kind: 'changed' };
+  const last = unitProgress(prev, unitId).lastCheck;
+  if (last && isFinishedCheck({ lastCheck: last }, test.id)) return { kind: 'repeated', view: repeatedCheckView(course, prev, unitId, last) };
+  const outcome = finishCheck(course, prev, unitId, answers, now.today, test.id);
+  return { kind: 'finished', view: checkResultView(course, prev, unitId, outcome, now.today), progress: outcome.progress };
+}
+
+/**
+ * 始めた日より後に終えたテストか（全部に答えてから、別の日に「結果を見る」を押した。0 時をまたいだ）。
+ * このとき、間違えた問題の出し直しは、答えた日の次の日からなので、結果の画面に「明日の復習」とは書かない
+ */
+export function finishedLate(startedOn: DateStr, view: Pick<CheckResultView, 'doneOn'>): boolean {
+  return startedOn !== view.doneOn;
+}
+

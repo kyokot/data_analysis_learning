@@ -694,7 +694,7 @@ describe('バックアップ・復元・やり直し', () => {
     const { recordEpochs } = await import('../src/store/recordEpoch.ts');
     const epochs = () => [recordEpochs.get('toukei'), recordEpochs.get('takken')];
     const [t0, k0] = epochs() as [number, number];
-    const test = (qualification: string) => ({ qualification, unitId: 'a1', day: TODAY, epoch: 0, questionIds: ['q1', 'q2'], answers: [{ questionId: 'q1', choice: 0 }], index: 0 });
+    const test = (qualification: string) => ({ qualification, unitId: 'a1', day: TODAY, epoch: 0, id: 't-1', questionIds: ['q1', 'q2'], answers: [{ questionId: 'q1', choice: 0 }], index: 0 });
     checkSessions.put(1, test('toukei'), 1);
     checkSessions.put(2, test('takken'), 2);
     // 開いているのは統計検定: 統計検定のテストだけを忘れる

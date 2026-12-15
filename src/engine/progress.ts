@@ -5,6 +5,7 @@ import type { Grade } from '../content/types.ts';
 import { addDays, toDateStr, type DateStr } from './dates.ts';
 import {
   RULES,
+  isCheckId,
   isSupportUnit,
   lookup,
   retryShowsSameQuestion,
@@ -121,16 +122,11 @@ export function failStreak(prev: Pick<UnitProgress, 'lastCheck'>, passed: boolea
 
 /**
  * このテストを、もう終えてあるか（複製したタブなどで、同じテストの「結果を見る」をもう一度押したとき）。
- * 直前に終えたテストが、同じ問題を同じ順に出していて、正解数も同じで、終えた日がこのテストを始めた日以後なら、同じテスト。
- * 別のテストが、直前のテストと同じ問題の並びになることは無い
- * （直前のテストに出なかった問題を先に出す。練習用の問題は、どの単元も 1 回の問題数より多い）。
- * startedOn は、このテストを始めた日
+ * 直前に終えたテストの番号が、このテストの番号と同じなら、同じテスト。
+ * 問題の並びでは比べない（別々に開いた 2 つのテストが、同じ並びになることがある。それは別のテストとして数える）
  */
-export function isFinishedCheck(course: Course, prev: Pick<UnitProgress, 'lastCheck'>, answers: Answer[], startedOn: DateStr): boolean {
-  const last = prev.lastCheck;
-  if (!last || answers.length === 0 || last.date < startedOn) return false;
-  if (last.questionIds.length !== answers.length || !answers.every((a, i) => last.questionIds[i] === a.questionId)) return false;
-  return last.total === answers.length && last.correct === answers.filter((a) => isCorrect(course, a)).length;
+export function isFinishedCheck(prev: Pick<UnitProgress, 'lastCheck'>, testId: string): boolean {
+  return isCheckId(testId) && prev.lastCheck?.id === testId;
 }
 
 /**
@@ -157,9 +153,10 @@ export function completeCheck(course: Course, p: Progress, unitId: string, answe
 /**
  * 確認テストを終えたときに、単元の状態を決める。答えそのものは、ここでは記録しない（1 問ごとに記録してある）。
  * 途中でやめたテストは、ここを通らないので、受けた回数・直前のテストの問題は変わらない
+ * testId は、そのテストの番号（画面で受けたテスト。isFinishedCheck が、同じテストを 2 回終えないために見る）
  * （未着手の単元は、1 問目の答えで学習中になる。recordCheckAnswer）
  */
-export function finishCheck(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): CheckOutcome {
+export function finishCheck(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr, testId?: string): CheckOutcome {
   const unit = course.units.get(unitId);
   let next = p;
   const correct = answers.filter((a) => isCorrect(course, a)).length;
@@ -167,7 +164,7 @@ export function finishCheck(course: Course, p: Progress, unitId: string, answers
   const need = checkNeed(total);
   const passed = total > 0 && correct >= need;
   const prev = unitProgress(next, unitId);
-  const lastCheck = { date: today, correct, total, questionIds: answers.map((a) => a.questionId) };
+  const lastCheck = { date: today, correct, total, questionIds: answers.map((a) => a.questionId), ...(isCheckId(testId) ? { id: testId } : {}) };
   if (!passed) {
     // すでに合格・定着している単元を練習で受け直して落ちても、状態は下げない（下げるのは定着チェックだけ）
     const status = prev.status === 'passed' || prev.status === 'mastered' ? prev.status : 'learning';
