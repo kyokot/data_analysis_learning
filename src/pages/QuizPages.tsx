@@ -1,7 +1,7 @@
 /** 確認テスト・今日の復習・補強ドリル */
 import { useEffect, useRef, useState } from 'react';
 import { course, qualification } from '../content/index.ts';
-import { decideCheckAnswer, decideCheckFinish, finishedLate, type CheckFinish, type CheckResultView } from '../engine/checkView.ts';
+import { decideCheckFinish, finishedLate, type CheckFinish, type CheckResultView } from '../engine/checkView.ts';
 import { formatJa, type DateStr } from '../engine/dates.ts';
 import { isVariant, lookup, newCheckId, RULES, statKey, unitProgress } from '../engine/model.ts';
 import { computeReadiness, latestMock, missedUnits, doneUnitIds } from '../engine/planner.ts';
@@ -27,6 +27,9 @@ function Score({ correct, total }: { correct: number; total: number }) {
 }
 
 /* ---------- 確認テスト ---------- */
+
+/** 「新しいテストを始める」のボタンを、出してから効かせるまでの時間（ミリ秒） */
+const GATE_DELAY_MS = 600;
 
 export function CheckPage({ id }: { id: string }) {
   // テストは、履歴の項目ごとに 1 つ。「戻る」「進む」で別の項目へ移ったら、その項目のテストで作り直す（key）
@@ -107,6 +110,16 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   // 受けている途中で記録が変わったために作り直したテストは、1 問目をすぐには出さない（知らせを読んで、ボタンを押してから）。
   // 気づくのは、前のテストの選択肢か「結果を見る」を押したときなので、続けて押した 2 回目を、新しいテストの答えにしないため
   const [waiting, setWaiting] = useState(changed);
+  // ボタンは、出してから少しの間は効かせない。前のテストの選択肢があった所にボタンが出るので、
+  // 続けて押した 2 回目がボタンに当たっても、知らせを読まないうちに新しいテストを始めないため
+  const armed = useRef(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => {
+      armed.current = true;
+    }, GATE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
   // 途中だったテストを終わりにした知らせは、1 回だけ出す（覚えてあった古いテストは、ここで忘れる。再読み込みのたびには出さない）
   useEffect(() => {
     if (start.dropped) checkSessions.clear(entry);
@@ -149,8 +162,14 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
           <p className="eyebrow">確認テスト</p>
           <h1 className="page-title">{unit.title}</h1>
         </div>
-        <p className="notice">途中だったテストは、続きから始められないので、終わりにしました（進み具合の記録か、教材が変わったためです）。</p>
-        <button type="button" className="btn btn--primary btn--block" onClick={() => setWaiting(false)}>
+        <p className="notice">進み具合の記録が変わったので、受けていたテストは終わりにしました（別のタブで、記録を消したか、バックアップから戻したためです）。</p>
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          onClick={() => {
+            if (armed.current) setWaiting(false);
+          }}
+        >
           新しいテストを始める
         </button>
       </div>
@@ -180,9 +199,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
         onAnswer={(index, a) => {
           // テストを始めたあとで、進み具合の記録が消された・戻された（別のタブで。このページは開いたまま）:
           // ここまでの答えは、いまの記録に無い。このテストは続けずに、知らせを出して新しいテストを始める
-          // （決め方は engine/checkView.ts の decideCheckAnswer）
-          const earlier = session.current.answers.slice(0, index);
-          if (decideCheckAnswer(getProgress(), earlier, { epoch: start.epoch, day: start.day }, recordEpochs.get(qualification.id)) === 'changed') {
+          if (recordEpochs.get(qualification.id) !== start.epoch) {
             onChanged();
             return;
           }
@@ -205,7 +222,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
           const epoch = recordEpochs.get(qualification.id);
           let decided: CheckFinish | undefined;
           update((prev) => {
-            decided = decideCheckFinish(course, prev, id, answers, { id: start.id, epoch: start.epoch, day: start.day }, { today, epoch });
+            decided = decideCheckFinish(course, prev, id, answers, { id: start.id, epoch: start.epoch }, { today, epoch });
             return decided.kind === 'finished' ? decided.progress : prev;
           });
           if (!decided) return;
