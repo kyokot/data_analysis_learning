@@ -137,6 +137,8 @@ export interface QuizItem {
  * onAnswer は 1 問答えるたび、onStep は次の問題へ進むたび（進んだ先の番号）、onFinish は最後の問題の解説を読み終えたときに呼ぶ。
  * initial を渡すと、途中から始める（index は見せる問題の番号、answers はそこまでの答え。答えた直後の問題なら、解説を出した状態で始まる）。
  * initial を読むのは、最初に描くときだけ。
+ * inPlace を付けると、最初に出す問題では、画面を動かさない（代わりに、問題の番号へフォーカスを移す）。次の問題からは、いつもどおり先頭まで動かす。
+ * 確認テストの「新しいテストを始める」を押したあとに使う（知らせを同じ場所に残して、ボタンのあった所に選択肢が来ないようにしている。ここで画面が動くと、それが崩れる）。
  */
 export function QuizRunner({
   items,
@@ -146,6 +148,7 @@ export function QuizRunner({
   finishLabel = '結果を見る',
   header,
   initial,
+  inPlace = false,
 }: {
   items: QuizItem[];
   onAnswer?: (index: number, answer: Answer) => void;
@@ -154,16 +157,25 @@ export function QuizRunner({
   finishLabel?: string;
   header?: ReactNode;
   initial?: { index: number; answers: Answer[] };
+  inPlace?: boolean;
 }) {
   const [index, setIndex] = useState(initial?.index ?? 0);
   const [answers, setAnswers] = useState<Answer[]>(initial?.answers ?? []);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
+  const counterRef = useRef<HTMLSpanElement>(null);
+  /** 画面を動かさずに出す問題の番号（inPlace のときの、最初の問題。無ければ -1） */
+  const still = useRef(inPlace ? index : -1);
   const item = items[index];
   const answered = answers.length > index;
   const current = answers[index];
 
   useEffect(() => {
+    if (still.current === index) {
+      counterRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    still.current = -1;
     topRef.current?.scrollIntoView({ block: 'start' });
   }, [index]);
   useEffect(() => {
@@ -189,7 +201,7 @@ export function QuizRunner({
     <div className="stack stack--lg" ref={topRef} style={{ scrollMarginTop: 70 }}>
       {header}
       <div className="quiz-head">
-        <span className="num small" aria-label={`${items.length}問中${index + 1}問目`}>
+        <span className="num small" aria-label={`${items.length}問中${index + 1}問目`} ref={counterRef} tabIndex={inPlace ? -1 : undefined}>
           {index + 1} / {items.length}
         </span>
         <div className="meter" aria-hidden="true">

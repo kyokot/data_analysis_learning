@@ -508,6 +508,12 @@ body::before {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.btn[aria-disabled='true']:hover {
+  filter: none;
+}
+.btn[aria-disabled='true']:not(.btn--primary):hover {
+  border-color: var(--line-strong);
+}
 .linklike {
   background: none;
   border: none;
