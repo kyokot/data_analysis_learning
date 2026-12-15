@@ -23,16 +23,20 @@ function freshnessOrder(p: Progress, questions: Question[], rng: Rng): Question[
 /**
  * 確認テストの問題（practice から checkSize 問）。
  * 直前の確認テストで出た問題は後回しにし、基礎（difficulty 1）と標準以上を必ず混ぜる。
+ * today を渡すと、「直前のテストに出たか」が同じ問題どうしでは、今日すでに解いた問題（解説を読んだばかりの問題）を後ろにする
+ * （途中でやめたテスト・練習で、今日解いた問題）。直前のテストに出なかった問題を先にする順番は、変えない
  */
-export function pickCheckQuestions(course: Course, p: Progress, unitId: string, rng: Rng): Question[] {
+export function pickCheckQuestions(course: Course, p: Progress, unitId: string, rng: Rng, today?: DateStr): Question[] {
   const content = course.content.get(unitId);
   if (!content) return [];
   const practice = content.questions.filter((q) => q.pool === 'practice');
   const last = new Set(p.units[unitId]?.lastCheck?.questionIds ?? []);
-  const ordered = [
-    ...freshnessOrder(p, practice.filter((q) => !last.has(q.id)), rng),
-    ...freshnessOrder(p, practice.filter((q) => last.has(q.id)), rng),
-  ];
+  const seenToday = (q: Question) => today !== undefined && p.questions[q.id]?.lastDate === today;
+  const order = (group: Question[]) => {
+    const fresh = freshnessOrder(p, group, rng);
+    return [...fresh.filter((q) => !seenToday(q)), ...fresh.filter(seenToday)];
+  };
+  const ordered = [...order(practice.filter((q) => !last.has(q.id))), ...order(practice.filter((q) => last.has(q.id)))];
   const size = Math.min(RULES.checkSize, ordered.length);
   const picked: Question[] = [];
   const take = (pred: (q: Question) => boolean, n: number) => {

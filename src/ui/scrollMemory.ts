@@ -43,6 +43,12 @@ export interface ScrollMemory {
    * 同じページ（同じ名前）でも、履歴の項目が違えば番号が違うので、「項目が変わった」ことの目印に使える。
    */
   entry(): number;
+  /**
+   * entry() の番号が、いまの履歴の項目のものか。
+   * アドレスを変えてから onNavigate が呼ばれるまでの間（ブラウザが知らせるのが少しあとになることがある）は false。
+   * その間の entry() は、離れる前の項目の番号のまま
+   */
+  settled(): boolean;
 }
 
 /** history.state に入れる番号の名前 */
@@ -105,5 +111,6 @@ export function createScrollMemory(host: ScrollHost, firstKey: number): ScrollMe
       if (back) host.scrollTo(top ? 0 : (positions.get(current) ?? 0));
     },
     entry: () => current,
+    settled: () => keyOf(host.getState()) === current,
   };
 }

@@ -341,3 +341,30 @@ describe('スクロール位置を覚える', () => {
     expect(b.y()).toBe(700);
   });
 });
+
+describe('履歴の項目の番号が、いまの項目のものか（settled）', () => {
+  it('アドレスを変えてから onNavigate までの間だけ false になる', () => {
+    const b = fakeBrowser();
+    const m = createScrollMemory(b.host, 100);
+    expect(m.settled()).toBe(true);
+    // 新しい項目へ移った（ブラウザの知らせは、まだ来ていない）
+    b.push();
+    expect(m.settled()).toBe(false);
+    expect(m.entry()).toBe(100);
+    m.onNavigate();
+    expect(m.settled()).toBe(true);
+    expect(m.entry()).toBe(101);
+    // 「戻る」も同じ
+    b.back();
+    expect(m.settled()).toBe(false);
+    m.onNavigate();
+    expect(m.settled()).toBe(true);
+    expect(m.entry()).toBe(100);
+    // 置き換え
+    b.replace();
+    expect(m.settled()).toBe(false);
+    m.onNavigate();
+    expect(m.settled()).toBe(true);
+    expect(m.entry()).toBe(102);
+  });
+});

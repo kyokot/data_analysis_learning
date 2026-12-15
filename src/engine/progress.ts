@@ -2,7 +2,7 @@
  * 進み具合を更新する純粋関数（状態を受け取り、新しい状態を返す）。
  */
 import type { Grade } from '../content/types.ts';
-import { addDays, type DateStr } from './dates.ts';
+import { addDays, toDateStr, type DateStr } from './dates.ts';
 import {
   RULES,
   isSupportUnit,
@@ -81,6 +81,9 @@ export function recordAnswer(course: Course, p: Progress, a: Answer, context: An
   }
   const { review: _old, ...rest } = target;
   questions[rKey] = review ? { ...rest, review } : rest;
+  // 模試で答えを選ばなかった問題（時間切れ・飛ばした問題）は、「解いた問題」に数えない。その日の記録も作らない（学習した日が増えない）。
+  // 見た回数と復習の予定は、上で入れてある（次の模試で「初見」にせず、翌日の復習に出す）
+  if (context === 'mock' && a.choice === null) return { ...p, questions };
   const day = p.days[today] ?? { answered: 0, correct: 0 };
   return {
     ...p,
@@ -100,6 +103,22 @@ export interface CheckOutcome {
   passed: boolean;
 }
 
+/** 確認テストの合格に要る正解数（total は出した問題の数。問題が checkSize より少ない単元は、同じ割合で決める） */
+export function checkNeed(total: number): number {
+  return Math.min(RULES.checkPass, Math.ceil(total * (RULES.checkPass / RULES.checkSize)));
+}
+
+/**
+ * 確認テストで、続けて届かなかった回数（今回 passed でなければ、今回を含む）。合格したら 0。
+ * 数えられるのは 2 回まで（覚えているのは直前の 1 回の結果だけ）。prev は、今回の結果を入れる前の単元の記録。
+ * 受けた回数（attempts）は合格した回も数えるので、「続けて」の判断には使わない
+ */
+export function failStreak(prev: Pick<UnitProgress, 'lastCheck'>, passed: boolean): number {
+  if (passed) return 0;
+  const last = prev.lastCheck;
+  return last && last.correct < checkNeed(last.total) ? 2 : 1;
+}
+
 /**
  * 復習の中の定着チェック・おさらいを終えた結果。
  * applied は、この結果で単元の状態や予定を変えたかどうか。変えないのは、その単元の分をもう済ませていたとき
@@ -112,16 +131,25 @@ export interface ReviewSetOutcome extends CheckOutcome {
 }
 
 /**
- * 確認テストの結果を反映する。
+ * 確認テストの結果を反映する（答えの記録と、単元の状態の両方）。
  * 合格（checkPass 問以上正解）で passed になり、翌日以降に定着チェックが出る。
  * 補習単元は定着チェックなしで mastered にする。
+ * 画面では、答えは 1 問ごとに記録し（recordAnswer）、最後に finishCheck を呼ぶ。同じ日のうちなら、結果はこの関数と同じになる
  */
 export function completeCheck(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): CheckOutcome {
+  return finishCheck(course, recordAnswers(course, p, answers, 'check', today), unitId, answers, today);
+}
+
+/**
+ * 確認テストを終えたときに、単元の状態を決める。答えそのものは、ここでは記録しない（1 問ごとに記録してある）。
+ * 途中でやめたテストは、ここを通らないので、単元の状態・受けた回数・直前のテストの問題は変わらない
+ */
+export function finishCheck(course: Course, p: Progress, unitId: string, answers: Answer[], today: DateStr): CheckOutcome {
   const unit = course.units.get(unitId);
-  let next = recordAnswers(course, p, answers, 'check', today);
+  let next = p;
   const correct = answers.filter((a) => isCorrect(course, a)).length;
   const total = answers.length;
-  const need = Math.min(RULES.checkPass, Math.ceil(total * (RULES.checkPass / RULES.checkSize)));
+  const need = checkNeed(total);
   const passed = total > 0 && correct >= need;
   const prev = unitProgress(next, unitId);
   const lastCheck = { date: today, correct, total, questionIds: answers.map((a) => a.questionId) };
@@ -278,16 +306,23 @@ export function mockResumeIndex(m: ActiveMock, remembered?: number): number {
   return blank === -1 ? 0 : blank;
 }
 
-/** 模試を採点して記録する。間違えた問題は復習に回る。 */
+/**
+ * 模試を採点して記録する。間違えた問題は復習に回る。
+ * 結果の日付は、模試を終えた日。時間切れのあとで採点したとき（閉じている間に時計が切れた）は、時間が切れた日にする。
+ * 答えの記録（見た回数・復習の予定・その日に解いた数）は、採点した日（today）に付ける
+ */
 export function finishMock(course: Course, p: Progress, now: number, today: DateStr): { progress: Progress; result: MockResult | null } {
   const m = p.activeMock;
   if (!m) return { progress: p, result: null };
+  // 時間が切れた日が、採点する日より前なら、時間が切れた日（時間内に終えたときは、時間が切れる日は今日かそれより先）
+  const ended = toDateStr(new Date(m.endsAt));
+  const date = ended < today ? ended : today;
   const answers: Answer[] = m.questionIds.map((questionId, i) => ({ questionId, choice: m.answers[i] ?? null }));
   const unseen = new Set(m.unseenIds);
   const result: MockResult = {
     id: `mock-${m.startedAt}`,
     grade: m.grade,
-    date: today,
+    date,
     seconds: Math.max(0, Math.round((Math.min(now, m.endsAt) - m.startedAt) / 1000)),
     questionIds: m.questionIds,
     answers: m.answers,

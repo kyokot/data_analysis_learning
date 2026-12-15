@@ -1,17 +1,20 @@
 /** 確認テスト・今日の復習・補強ドリル */
 import { useRef, useState } from 'react';
-import { course } from '../content/index.ts';
-import { isSupportUnit, isVariant, lookup, RULES, statKey, unitProgress } from '../engine/model.ts';
-import { computeReadiness, latestMock, missedUnits, missingPrerequisites, doneUnitIds } from '../engine/planner.ts';
-import { completeCheck, completeConfirm, completeMaintenance, heldBackCount, isCorrect, recordAnswer, type Answer, type CheckOutcome, type ReviewSetOutcome } from '../engine/progress.ts';
+import { course, qualification } from '../content/index.ts';
+import { checkResultView, type CheckResultView } from '../engine/checkView.ts';
+import { formatJa, type DateStr } from '../engine/dates.ts';
+import { isVariant, lookup, RULES, statKey, unitProgress } from '../engine/model.ts';
+import { computeReadiness, latestMock, missedUnits, doneUnitIds } from '../engine/planner.ts';
+import { completeConfirm, completeMaintenance, finishCheck, heldBackCount, isCorrect, recordAnswer, type Answer, type ReviewSetOutcome } from '../engine/progress.ts';
 import { buildReview, pickCheckQuestions, pickDrillQuestions, reviewRng } from '../engine/select.ts';
+import { checkSessions } from '../store/checkSession.ts';
 import { bumpReviewTurn, reviewTurn } from '../store/reviewTurn.ts';
-import { getProgress, update } from '../store/store.ts';
+import { getProgress, update, useProgress } from '../store/store.ts';
 import { rng } from '../ui/common.tsx';
 import { useToday } from '../ui/hooks.ts';
 import { QuizRunner, type QuizItem } from '../ui/Quiz.tsx';
 import { confirmResultNote, maintainResultNote, remainingResultNote, retryResultNote } from '../ui/reviewText.ts';
-import { Link } from '../ui/router.tsx';
+import { Link, useEntry } from '../ui/router.tsx';
 
 function Score({ correct, total }: { correct: number; total: number }) {
   return (
@@ -25,17 +28,83 @@ function Score({ correct, total }: { correct: number; total: number }) {
 /* ---------- 確認テスト ---------- */
 
 export function CheckPage({ id }: { id: string }) {
+  // テストは、履歴の項目ごとに 1 つ。「戻る」「進む」で別の項目へ移ったら、その項目のテストで作り直す（key）
+  const entry = useEntry();
   const [attempt, setAttempt] = useState(0);
-  return <CheckRun key={`${id}-${attempt}`} id={id} onRetry={() => setAttempt((a) => a + 1)} />;
+  return (
+    <CheckRun
+      key={`${id}-${entry}-${attempt}`}
+      id={id}
+      entry={entry}
+      onRetry={() => {
+        // 先に、この項目に覚えてある結果を忘れる（作り直した画面が、古い結果を読まないように）
+        checkSessions.clear(entry);
+        setAttempt((a) => a + 1);
+      }}
+    />
+  );
 }
 
-function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
-  const today = useToday();
-  const unit = course.units.get(id);
-  const [items] = useState<QuizItem[]>(() => pickCheckQuestions(course, getProgress(), id, rng).map((q) => ({ question: q, unitId: id })));
-  const [outcome, setOutcome] = useState<(CheckOutcome & { answers: Answer[] }) | null>(null);
+/** 確認テストの始め方 */
+interface CheckStart {
+  /** 出す問題（終えたテストの結果を見せるだけのときは空） */
+  items: QuizItem[];
+  /** テストを始めた日 */
+  day: DateStr;
+  /** 途中から続けるときの、見せる問題と、そこまでの答え */
+  initial?: { index: number; answers: Answer[] };
+  /** 終えたテストの結果（この項目で、もう終えているとき） */
+  done?: { view: CheckResultView; answers: Answer[] };
+  /** 前の日に途中だったテストを終わりにして、新しく始めるときの、その日付 */
+  dropped?: DateStr;
+}
 
-  if (!unit || items.length === 0) {
+/**
+ * この履歴の項目で受けるテストを決める（読むだけ。何も書かない）。
+ *  - この項目でテストを終えていれば、その結果を見せる
+ *  - 今日、途中まで受けたテストがあれば、続きから
+ *  - それ以外は、新しいテスト
+ */
+function openCheck(entry: number, unitId: string, today: DateStr): CheckStart {
+  const stored = checkSessions.get(entry);
+  const mine = stored && stored.qualification === qualification.id && stored.unitId === unitId ? stored : null;
+  if (mine?.result) return { items: [], day: mine.day, done: { view: mine.result, answers: mine.answers } };
+  if (mine && mine.day === today) {
+    // 続きを出せるのは、覚えてある問題がすべて、いまもこの単元の確認テストの問題であるとき
+    const practice = new Map((course.content.get(unitId)?.questions ?? []).filter((q) => q.pool === 'practice').map((q) => [q.id, q]));
+    const questions = mine.questionIds.map((qid) => practice.get(qid));
+    if (questions.every((q) => q !== undefined)) {
+      return { items: questions.map((q) => ({ question: q, unitId })), day: mine.day, initial: { index: mine.index, answers: mine.answers } };
+    }
+  }
+  const items = pickCheckQuestions(course, getProgress(), unitId, rng, today).map((q) => ({ question: q, unitId }));
+  return { items, day: today, ...(mine && mine.day !== today ? { dropped: mine.day } : {}) };
+}
+
+function CheckRun({ id, entry, onRetry }: { id: string; entry: number; onRetry: () => void }) {
+  const today = useToday();
+  const p = useProgress();
+  const unit = course.units.get(id);
+  const [start] = useState(() => openCheck(entry, id, today));
+  const [done, setDone] = useState(start.done ?? null);
+  // いまの答えと、見ている問題の番号。答えたとき・進んだとき・終えたときに、履歴の項目ごとの置き場所へ書く（store/checkSession.ts）
+  const session = useRef({ answers: start.initial?.answers ?? [], index: start.initial?.index ?? 0 });
+  const remember = (result?: CheckResultView) =>
+    checkSessions.put(
+      entry,
+      {
+        qualification: qualification.id,
+        unitId: id,
+        day: start.day,
+        questionIds: start.items.map((it) => it.question.id),
+        answers: session.current.answers,
+        index: session.current.index,
+        ...(result ? { result } : {}),
+      },
+      Date.now(),
+    );
+
+  if (!unit || (!done && start.items.length === 0)) {
     return (
       <div className="stack">
         <p className="notice">この単元の確認テストは準備中です。</p>
@@ -46,34 +115,94 @@ function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
     );
   }
 
-  if (!outcome) {
+  if (!done) {
     return (
       <QuizRunner
-        items={items}
+        items={start.items}
+        initial={start.initial}
         header={
-          <div>
-            <p className="eyebrow">確認テスト</p>
-            <h1 className="page-title">{unit.title}</h1>
+          <div className="stack">
+            <div>
+              <p className="eyebrow">確認テスト</p>
+              <h1 className="page-title">{unit.title}</h1>
+            </div>
+            {start.dropped ? <p className="notice">{formatJa(start.dropped)}に途中だったテストは、終わりにしました（答えた問題は、記録に入っています）。新しいテストを始めます。</p> : null}
           </div>
         }
+        onAnswer={(index, a) => {
+          // 答えは 1 問ごとに記録する（途中でやめても、解いた分は残る）
+          update((prev) => recordAnswer(course, prev, a, 'check', today));
+          session.current = { answers: [...session.current.answers.slice(0, index), a], index };
+          remember();
+        }}
+        onStep={(index) => {
+          session.current = { ...session.current, index };
+          remember();
+        }}
         onFinish={(answers) => {
-          let result: CheckOutcome | undefined;
-          update((p) => {
-            result = completeCheck(course, p, id, answers, today);
-            return result.progress;
+          // 答えは記録してあるので、ここでは単元の状態だけを決める。結果の画面に出す内容は、この時点で決めて覚える
+          let view: CheckResultView | undefined;
+          update((prev) => {
+            const outcome = finishCheck(course, prev, id, answers, today);
+            view = checkResultView(course, prev, id, outcome, today);
+            return outcome.progress;
           });
-          if (result) setOutcome({ ...result, answers });
+          if (!view) return;
+          session.current = { answers, index: answers.length - 1 };
+          remember(view);
+          setDone({ view, answers });
           window.scrollTo(0, 0);
         }}
       />
     );
   }
 
-  const p = getProgress();
-  const up = unitProgress(p, id);
-  const support = isSupportUnit(course, unit);
-  const missed = outcome.answers.filter((a) => !isCorrect(course, a)).map((a) => lookup(course, a.questionId)!.question);
-  const prereq = missingPrerequisites(course, p, unit);
+  const { view } = done;
+  // 間違えた問題（教材が新しくなって無くなった問題は、出さない）
+  const missed = done.answers.filter((a) => !isCorrect(course, a)).flatMap((a) => lookup(course, a.questionId)?.question ?? []);
+  const missedList =
+    missed.length > 0 ? (
+      <div>
+        <p className="eyebrow">間違えた問題で問われていたこと</p>
+        <ul className="bullets">
+          {missed.map((q) => (
+            <li key={q.id}>
+              <span>{q.skill}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
+  const short = Math.max(1, view.need - view.correct);
+
+  // 前の日に終えたテストの結果（「戻る」などで開いた）: その日の結果だけを見せる。次にやることは、いまの状態に合う単元のページに任せる
+  if (view.doneOn !== today) {
+    return (
+      <div className="stack stack--lg">
+        <div>
+          <p className="eyebrow">確認テストの結果（{formatJa(view.doneOn)}）</p>
+          <h1 className="page-title">{unit.title}</h1>
+        </div>
+        <div className="card stack">
+          <Score correct={view.correct} total={view.total} />
+          <p>{view.passed ? <span className="chip chip--good">合格</span> : <span className="chip chip--warn">あと{short}問</span>}</p>
+          <p>{formatJa(view.doneOn)}に受けたテストの結果です。この単元のいまの状態は、単元のページで確かめられます。</p>
+          {missedList}
+        </div>
+        <div className="stack">
+          <Link to={{ name: 'unit', id }} className="btn btn--primary btn--block">
+            単元のページへ
+          </Link>
+          <Link to={{ name: 'home' }} className="btn btn--block">
+            今日の一歩へ
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const status = unitProgress(p, id).status;
+  const prereq = view.prereq ? course.units.get(view.prereq) : undefined;
 
   return (
     <div className="stack stack--lg">
@@ -82,15 +211,15 @@ function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
         <h1 className="page-title">{unit.title}</h1>
       </div>
       <div className="card stack">
-        <Score correct={outcome.correct} total={outcome.total} />
-        {outcome.passed ? (
+        <Score correct={view.correct} total={view.total} />
+        {view.passed ? (
           <>
             <p>
               <span className="chip chip--good">合格</span>
             </p>
-            {support ? (
+            {view.kind === 'support' ? (
               <p>補習は確認できました。もとの単元に戻りましょう。</p>
-            ) : up.status === 'mastered' ? (
+            ) : view.kind === 'mastered' ? (
               <p>すでに定着している単元です。この調子です。</p>
             ) : (
               <p>
@@ -98,34 +227,29 @@ function CheckRun({ id, onRetry }: { id: string; onRetry: () => void }) {
               </p>
             )}
           </>
+        ) : view.kind === 'kept' ? (
+          // すでに合格・定着している単元を、練習で受け直して届かなかった: 合格の扱いは変えない（下げるのは定着チェックだけ）
+          <p>
+            この単元は合格済みです。今回は{view.need}問に届きませんでしたが、合格の扱いは変わりません。間違えた問題は、明日の復習に出ます。
+          </p>
         ) : (
           <>
             <p>
-              <span className="chip chip--warn">あと{Math.max(1, RULES.checkPass - outcome.correct)}問</span>
+              <span className="chip chip--warn">あと{short}問</span>
             </p>
-            <p>合格は{RULES.checkPass}問以上です。間違えた問題は明日の復習にも出ます。いま、教材の該当箇所と要点を見直してから、もう一度挑戦しましょう（まだ出ていない問題を優先して出します）。</p>
-            {up.attempts >= 2 ? (
+            <p>合格は{view.need}問以上です。間違えた問題は明日の復習にも出ます。いま、教材の該当箇所と要点を見直してから、もう一度挑戦しましょう（まだ出ていない問題を優先して出します）。</p>
+            {status === 'passed' || status === 'mastered' ? <p className="small muted">このテストのあとで、この単元は合格しています。</p> : null}
+            {view.twice ? (
               <p className="notice notice--accent">
                 2回続けて届かないときは、説明の合う教材に替えるのが近道です。単元ページの「合わなかったら・別の角度から」を試してみてください。
-                {prereq.length > 0 ? `前提の単元「${prereq[0]!.title}」に戻るのも有効です。` : ''}
+                {prereq ? `前提の単元「${prereq.title}」に戻るのも有効です。` : ''}
               </p>
             ) : null}
           </>
         )}
-        {missed.length > 0 ? (
-          <div>
-            <p className="eyebrow">間違えた問題で問われていたこと</p>
-            <ul className="bullets">
-              {missed.map((q) => (
-                <li key={q.id}>
-                  <span>{q.skill}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        {missedList}
       </div>
-      {outcome.passed ? (
+      {view.passed ? (
         <Link to={{ name: 'home' }} className="btn btn--primary btn--block">
           次の一歩へ
         </Link>

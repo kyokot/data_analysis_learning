@@ -24,6 +24,7 @@ import {
   useCanInstall,
 } from '../store/persistence.ts';
 import { canSwitchQualification, continueFromBackup, qualificationAfterRestore } from '../store/session.ts';
+import { clearFlash, setFlash } from '../ui/flash.ts';
 import { type BackupFile, type BackupRecords, exportBackup, importBackup } from '../store/storage.ts';
 import { isPersisted, markBackedUp, recordOf, resetActiveRecord, restoreRecords, startedRecords, update, useActiveQualification, useProgress } from '../store/store.ts';
 import { typeLabel } from '../ui/common.tsx';
@@ -402,6 +403,8 @@ export function DataPage() {
   const [asking, setAsking] = useState<'reset' | null>(null);
   const [pending, setPending] = useState<{ file: BackupFile; from: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  /** 受験予定日の欄に入れたが、保存しなかった日付（過ぎた日付）。保存できる値を入れ直すと null に戻る */
+  const [examDraft, setExamDraft] = useState<string | null>(null);
   /** 増やすと、このページを描き直す（文字列の欄を、いまこの端末にある記録で作り直すため） */
   const [, setRedraw] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -526,14 +529,10 @@ export function DataPage() {
     const unsaved = restoreRecords(file.records, today);
     setPending(null);
     if (from === 'text') setText('');
-    if (starting) {
-      // 最初の設定の前・資格を選ぶ前: 復元した記録で続きを始める
-      void continueFromBackup(file);
-      return;
-    }
-    backToStart(from);
-    const lost = rows.filter((r) => r.id !== active?.id && unsaved.includes(r.id));
-    say(
+    // このあと開いている資格（最初の設定の前・資格を選ぶ前は、復元した記録で開く資格）。その資格の記録を保存できなかったことは、「今日」の知らせが伝える
+    const opened = starting ? qualificationAfterRestore(file) : active?.id;
+    const lost = rows.filter((r) => r.id !== opened && unsaved.includes(r.id));
+    const done =
       lost.length > 0
         ? `${names(lost)}の記録は、この端末に保存できませんでした（ブラウザの設定で、サイトのデータの保存が止められているときなどに起こります）。`
         : nothingToOpen
@@ -541,9 +540,18 @@ export function DataPage() {
             `${from === 'text' ? '貼り付けた記録' : 'このファイルの記録'}は、この端末に保存しました。ただし、まだ公開していない資格の記録なので、いまは開けません。`
           : plain
             ? 'バックアップから復元しました。'
-            : `${names(rows)}の記録を、バックアップから復元しました。`,
-      from === 'text' ? 'text' : 'file',
-    );
+            : `${names(rows)}の記録を、バックアップから復元しました。`;
+    if (starting) {
+      // 最初の設定の前・資格を選ぶ前: 復元した記録で続きを始める。このページからは離れるので、移った先の「今日」で 1 回だけ知らせる。
+      // 教材を読み込めず、開けなかったときは、知らせを取り消す（あとで関係のない時に出さない）
+      setFlash(done);
+      void continueFromBackup(file).then((ok) => {
+        if (!ok) clearFlash();
+      });
+      return;
+    }
+    backToStart(from);
+    say(done, from === 'text' ? 'text' : 'file');
   };
 
   const cancel = () => {
@@ -717,9 +725,28 @@ export function DataPage() {
             className="input"
             id="set-exam"
             type="date"
-            value={p.settings.examDate ?? ''}
-            onChange={(e) => update((prev) => updateSettings(prev, { examDate: isValidDateStr(e.target.value) ? e.target.value : undefined }))}
+            min={today}
+            value={examDraft ?? p.settings.examDate ?? ''}
+            aria-describedby={examDraft !== null ? 'set-exam-past' : undefined}
+            onChange={(e) => {
+              const v = e.target.value;
+              // 過ぎた日付は保存しない（最初の画面と同じ決まり）。入力は欄に残し、保存しなかったことを知らせる
+              if (isValidDateStr(v) && v < today) {
+                setExamDraft(v);
+                return;
+              }
+              setExamDraft(null);
+              update((prev) => updateSettings(prev, { examDate: isValidDateStr(v) ? v : undefined }));
+            }}
           />
+          {/* 読み上げに伝わるよう、入れ物は先に置いておき、文だけを出し入れする */}
+          <div role="status">
+            {examDraft !== null ? (
+              <p className="small" id="set-exam-past">
+                過ぎた日付は、受験予定日として保存しません（設定は、前のままです）。
+              </p>
+            ) : null}
+          </div>
         </div>
       </section>
       ) : null}

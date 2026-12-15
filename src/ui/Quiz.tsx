@@ -134,23 +134,29 @@ export interface QuizItem {
 
 /**
  * 1 問ずつ出題する。答えるとすぐ解説を表示し、「次へ」で進む。
- * onAnswer は 1 問答えるたび、onFinish は最後の問題の解説を読み終えたときに呼ぶ。
+ * onAnswer は 1 問答えるたび、onStep は次の問題へ進むたび（進んだ先の番号）、onFinish は最後の問題の解説を読み終えたときに呼ぶ。
+ * initial を渡すと、途中から始める（index は見せる問題の番号、answers はそこまでの答え。答えた直後の問題なら、解説を出した状態で始まる）。
+ * initial を読むのは、最初に描くときだけ。
  */
 export function QuizRunner({
   items,
   onAnswer,
+  onStep,
   onFinish,
   finishLabel = '結果を見る',
   header,
+  initial,
 }: {
   items: QuizItem[];
   onAnswer?: (index: number, answer: Answer) => void;
+  onStep?: (index: number) => void;
   onFinish: (answers: Answer[]) => void;
   finishLabel?: string;
   header?: ReactNode;
+  initial?: { index: number; answers: Answer[] };
 }) {
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [index, setIndex] = useState(initial?.index ?? 0);
+  const [answers, setAnswers] = useState<Answer[]>(initial?.answers ?? []);
   const feedbackRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const item = items[index];
@@ -173,8 +179,10 @@ export function QuizRunner({
     onAnswer?.(index, a);
   };
   const next = () => {
-    if (index + 1 < items.length) setIndex(index + 1);
-    else onFinish(answers);
+    if (index + 1 < items.length) {
+      setIndex(index + 1);
+      onStep?.(index + 1);
+    } else onFinish(answers);
   };
 
   return (

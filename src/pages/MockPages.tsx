@@ -8,16 +8,13 @@ import { blueprintFor, isDone, missedUnits, mockPercent } from '../engine/planne
 import { abandonMock, answerMock, finishMock, flagMock, mockResumeIndex, startMock } from '../engine/progress.ts';
 import { buildMock, mockAvailable } from '../engine/select.ts';
 import { getProgress, update, useProgress } from '../store/store.ts';
+import { clock } from '../ui/clock.ts';
 import { rng } from '../ui/common.tsx';
 import { useNow, useToday } from '../ui/hooks.ts';
 import { Feedback, QuestionView } from '../ui/Quiz.tsx';
 import { Link, navigate } from '../ui/router.tsx';
 import { goalLabel, mockFormat, mockName, passWording, ratioJa, routeGrades } from '../ui/wording.ts';
 
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
 
 /* ---------- 案内 ---------- */
 

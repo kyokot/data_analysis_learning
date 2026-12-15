@@ -11,8 +11,10 @@ import { useReviewTurn } from '../store/reviewTurn.ts';
 import { paceLine } from '../ui/paceText.ts';
 import { deferredHomeNote } from '../ui/reviewText.ts';
 import { cardCounts, startedUnitIds, todayCardCount } from '../engine/cards.ts';
-import { useToday } from '../ui/hooks.ts';
-import { Link, type Route } from '../ui/router.tsx';
+import { clock } from '../ui/clock.ts';
+import { flashFor } from '../ui/flash.ts';
+import { useNow, useToday } from '../ui/hooks.ts';
+import { entrySettled, Link, useEntry, type Route } from '../ui/router.tsx';
 import { goalLabel, goalTitle, mockName, passWording, ratioJa, routeGrades } from '../ui/wording.ts';
 
 interface StepView {
@@ -132,6 +134,9 @@ export function Home() {
   const needBackup = ready.done > 0 && (!p.lastBackupOn || diffDays(p.lastBackupOn, today) > 14);
 
   const paceText = paceLine(pace, ready, p.settings.minutesPerDay);
+  // 直前の操作の知らせ（最初の画面でバックアップから始めた直後に 1 回だけ出す）
+  const entry = useEntry();
+  const flash = flashFor(entrySettled() ? entry : null);
 
   return (
     <div className="stack stack--lg">
@@ -144,7 +149,15 @@ export function Home() {
         <p className="hero__meta">{paceText}</p>
       </div>
 
+      {flash ? (
+        <p className="notice" role="status">
+          {flash}
+        </p>
+      ) : null}
+
       {!isPersisted() ? <p className="notice notice--warn">このブラウザでは進み具合を保存できません（プライベートブラウズなど）。ページを閉じると記録が消えます。</p> : null}
+
+      <MockInProgress />
 
       <section className="step-card" aria-labelledby="today-step">
         <p className="eyebrow">今日の一歩｜{first.eyebrow}</p>
@@ -211,6 +224,35 @@ export function Home() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** 受験中の模試があるときの知らせ。時計は閉じている間も進むので、「今日」からも戻れるようにする（文は模試のページと同じ） */
+function MockInProgress() {
+  const p = useProgress();
+  const m = p.activeMock;
+  // 残り時間を 1 秒ごとに進める（模試が無いときは、ほとんど動かさない）
+  const now = useNow(m ? 1000 : 60_000);
+  if (!m) return null;
+  const over = m.endsAt <= now;
+  return (
+    <section className="card stack" aria-labelledby="mock-in-progress">
+      <p className="eyebrow">受験中の模試</p>
+      <h2 className="section-title" id="mock-in-progress">
+        {mockName(qualification, m.grade, blueprintFor(course, m.grade))}が途中です
+      </h2>
+      {over ? (
+        <p>時間切れです。答えたところまでを採点して、結果を見られます。</p>
+      ) : (
+        <p>
+          残り時間 <span className="num">{clock(m.endsAt - now)}</span>
+          （時計は止まりません）。
+        </p>
+      )}
+      <Link to={{ name: 'mockrun' }} className="btn btn--block">
+        {over ? '採点して結果を見る' : '再開する'}
+      </Link>
+    </section>
   );
 }
 
