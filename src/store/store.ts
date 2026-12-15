@@ -196,7 +196,7 @@ export function restoreRecords(records: BackupRecords, today: DateStr): Qualific
   // 置き換える資格の、受けている途中の確認テストは忘れる（その答えは、戻した記録には入っていない）
   const replaced = QUALIFICATIONS.filter((q) => records[q.id]).map((q) => q.id);
   checkSessions.forget(replaced);
-  // 別のタブで受けている途中のテストも、続きから始めさせない（記録の代を進める。そのタブは、開き直したときに気づく）
+  // 別のタブで受けている途中のテストも、続きから始めさせない（記録の代を進める。そのタブは、次に答えたとき・「結果を見る」を押したとき・開き直したときに気づく）
   recordEpochs.bump(replaced);
   for (const q of QUALIFICATIONS) {
     const p = records[q.id];

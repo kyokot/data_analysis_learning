@@ -200,8 +200,10 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   }
 
   const { view } = done;
-  // 間違えた問題（教材が新しくなって無くなった問題は、出さない）
-  const missed = done.answers.filter((a) => !isCorrect(course, a)).flatMap((a) => lookup(course, a.questionId)?.question ?? []);
+  // 間違えた問題（教材が新しくなって無くなった問題は、出さない）。もう終えてあったテストの結果（複製したタブ）では出さない:
+  // 記録にあるのは、はじめに終えたタブの点数で、このタブの答えは、それと違うことがある
+  const missed = view.repeated ? [] : done.answers.filter((a) => !isCorrect(course, a)).flatMap((a) => lookup(course, a.questionId)?.question ?? []);
+  const repeatedNote = view.repeated ? <p className="small muted">このテストは、別のタブで終えてあります。そのときの結果を出しています。</p> : null;
   const missedList =
     missed.length > 0 ? (
       <div>
@@ -242,6 +244,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
             </p>
           ) : null}
           <p>{formatJa(view.doneOn)}に受けたテストの結果です。この単元のいまの状態は、単元のページで確かめられます。</p>
+          {repeatedNote}
           {missedList}
         </div>
         <div className="stack">
@@ -305,6 +308,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
             ) : null}
           </>
         )}
+        {repeatedNote}
         {missedList}
       </div>
       {view.passed ? (

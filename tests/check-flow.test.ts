@@ -485,6 +485,10 @@ describe('確認テストの途中の状態と結果を、履歴の項目ごと�
     ];
     for (const b of bad) expect(parseCheckRecord(b), JSON.stringify(b)).toBeNull();
     expect(parseCheckRecord({ ...ok, answers: full, index: 2, result: { ...result, prereq: 'a0', extra: 1 } })!.result).toEqual({ ...result, prereq: 'a0' });
+    // もう終えてあったテストの結果の印（repeated）は、true のときだけ残す。ほかの値の結果は読まない
+    expect(parseCheckRecord({ ...ok, answers: full, index: 2, result: { ...result, repeated: true } })!.result).toEqual({ ...result, repeated: true });
+    expect(parseCheckRecord({ ...ok, answers: full, index: 2, result })!.result).not.toHaveProperty('repeated');
+    for (const r of [false, 'true', 1, null]) expect(parseCheckRecord({ ...ok, answers: full, index: 2, result: { ...result, repeated: r } }), String(r)).toBeNull();
     // 余分な項目は捨てる
     expect(parseCheckRecord({ ...ok, extra: 1 })).toEqual(ok);
     // 記録の代が無い・数でない記録は読まない
@@ -765,20 +769,20 @@ describe('同じテストを 2 回終えない（複製したタブ）', () => {
     const p = start();
     // 届かなかった（まだ合格していない単元）
     const failed = stepwise(course, p, 'a1', answersFor(course, p, 'a1', 2), D0).progress;
-    expect(repeatedCheckView(course, failed, 'a1', unitProgress(failed, 'a1').lastCheck!)).toEqual({ correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0 });
+    expect(repeatedCheckView(course, failed, 'a1', unitProgress(failed, 'a1').lastCheck!)).toEqual({ correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0, repeated: true });
     // 合格（ふつうの単元）
     const passed = stepwise(course, p, 'a1', answersFor(course, p, 'a1', 1), D0).progress;
-    expect(repeatedCheckView(course, passed, 'a1', unitProgress(passed, 'a1').lastCheck!)).toEqual({ correct: 4, total: 5, need: 4, passed: true, kind: 'passed', twice: false, doneOn: D0 });
+    expect(repeatedCheckView(course, passed, 'a1', unitProgress(passed, 'a1').lastCheck!)).toEqual({ correct: 4, total: 5, need: 4, passed: true, kind: 'passed', twice: false, doneOn: D0, repeated: true });
     // 合格済みの単元を受け直して届かなかった
     const kept = stepwise(course, passed, 'a1', answersFor(course, passed, 'a1', 3, 7), D1).progress;
-    expect(repeatedCheckView(course, kept, 'a1', unitProgress(kept, 'a1').lastCheck!)).toMatchObject({ passed: false, kind: 'kept', twice: false, doneOn: D1 });
+    expect(repeatedCheckView(course, kept, 'a1', unitProgress(kept, 'a1').lastCheck!)).toMatchObject({ passed: false, kind: 'kept', twice: false, doneOn: D1, repeated: true });
     // 定着済みの単元: 合格なら「定着済み」のまま、届かなくても扱いは変わらない
     const mastered = (from: Progress): Progress => ({ ...from, units: { ...from.units, a1: { ...unitProgress(from, 'a1'), status: 'mastered' } } });
     expect(repeatedCheckView(course, mastered(passed), 'a1', unitProgress(passed, 'a1').lastCheck!)).toMatchObject({ passed: true, kind: 'mastered', twice: false });
     expect(repeatedCheckView(course, mastered(kept), 'a1', unitProgress(kept, 'a1').lastCheck!)).toMatchObject({ passed: false, kind: 'kept', twice: false });
     // 補習の単元の合格
     const support = stepwise(course, p, 'm1', answersFor(course, p, 'm1', 0), D0).progress;
-    expect(repeatedCheckView(course, support, 'm1', unitProgress(support, 'm1').lastCheck!)).toMatchObject({ passed: true, kind: 'support' });
+    expect(repeatedCheckView(course, support, 'm1', unitProgress(support, 'm1').lastCheck!)).toMatchObject({ passed: true, kind: 'support', repeated: true });
   });
 });
 
@@ -811,7 +815,9 @@ describe('「結果を見る」を押したときの決め方（decideCheckFinis
     if (first.kind !== 'finished') throw new Error('unreachable');
     // 同じ日に、もう一方のタブで押した
     const again = decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0 }, now(D0));
-    expect(again).toEqual({ kind: 'repeated', view: { correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0 } });
+    expect(again).toEqual({ kind: 'repeated', view: { correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0, repeated: true } });
+    // はじめに終えたときの結果には、この印は付かない（間違えた問題の一覧を出す）
+    expect(first.view).not.toHaveProperty('repeated');
     // 次の日に押しても同じ（終えた日は、はじめに終えた日のまま）
     expect(decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0 }, now(D1))).toEqual(again);
     // 合格したテストでも同じ

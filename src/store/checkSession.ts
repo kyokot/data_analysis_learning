@@ -62,12 +62,13 @@ const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isI
 
 function parseResult(raw: unknown, total: number): CheckResultView | undefined {
   if (!isObject(raw)) return undefined;
-  const { correct, total: t, need, passed, kind, twice, prereq, doneOn } = raw;
+  const { correct, total: t, need, passed, kind, twice, prereq, doneOn, repeated } = raw;
   if (!isCount(correct) || !isCount(t) || !isCount(need) || t !== total || correct > t) return undefined;
   if (typeof passed !== 'boolean' || typeof twice !== 'boolean' || !isValidDateStr(doneOn)) return undefined;
   if (typeof kind !== 'string' || !(CHECK_RESULT_KINDS as readonly string[]).includes(kind)) return undefined;
   if (prereq !== undefined && typeof prereq !== 'string') return undefined;
-  return { correct, total: t, need, passed, kind: kind as CheckResultView['kind'], twice, doneOn, ...(prereq !== undefined ? { prereq } : {}) };
+  if (repeated !== undefined && repeated !== true) return undefined;
+  return { correct, total: t, need, passed, kind: kind as CheckResultView['kind'], twice, doneOn, ...(prereq !== undefined ? { prereq } : {}), ...(repeated ? { repeated } : {}) };
 }
 
 /** 保存してあった 1 件を確かめる。形が合わなければ null（読んだ値をそのまま信じない） */
