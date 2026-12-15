@@ -59,7 +59,7 @@ export function checkResultView(course: Course, before: Progress, unitId: string
  * もう終えてあるテストの結果を、記録を変えずに見せるときの内容（複製したタブなどで、同じテストを終えようとしたとき。
  * progress.ts の isFinishedCheck）。now は、いまの進み具合（そのテストの結果が、もう入っている）。last は、その単元の直前のテスト。
  * 「2 回続けて」の案内は出さない（直前のテストは、このテスト自身なので、続けて届かなかったかどうかは、もう分からない）。
- * 終えた日は、はじめに終えた日。repeated の印を付ける（画面は、間違えた問題の一覧を出さず、別のタブで終えてあることを書く。
+ * 終えた日は、はじめに終えた日。repeated の印を付ける（画面は、間違えた問題の一覧を出さず、もう終えてあることを書く。
  * 記録にあるのは点数だけで、どの問題を間違えたかは残っていない。このタブの答えは、はじめに終えたタブの答えと違うことがある）
  */
 export function repeatedCheckView(course: Course, now: Progress, unitId: string, last: NonNullable<UnitProgress['lastCheck']>): CheckResultView {

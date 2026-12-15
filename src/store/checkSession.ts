@@ -107,7 +107,7 @@ export interface CheckSessions {
   get(entry: number): CheckRecord | null;
   /** この履歴の項目のテストを覚える（前の分は置き換える）。now は、いまの時刻（ミリ秒） */
   put(entry: number, record: Omit<CheckRecord, 'at'>, now: number): void;
-  /** この履歴の項目のテストを忘れる（すぐにもう一度受けるとき） */
+  /** この履歴の項目のテストを忘れる（すぐにもう一度受けるとき、途中だったテストを終わりにしたとき、記録が変わってテストを作り直すとき） */
   clear(entry: number): void;
   /** これらの資格のテストを、すべて忘れる（進み具合を消したとき・バックアップから戻したとき） */
   forget(qualifications: readonly string[]): void;

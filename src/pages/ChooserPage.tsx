@@ -79,7 +79,7 @@ export function ChooserPage() {
       <p className="small muted">
         前の端末やブラウザで使っていた人は、<Link to={{ name: 'data' }}>バックアップのファイルから記録を読み込めます</Link>。
       </p>
-      {active ? null : <p className="small muted">{APP_NAME}は、個人が作成した非公式の学習支援サイトです。各試験の実施団体とは関係がありません。問題はオリジナルで、合格を保証するものではありません。</p>}
+      {active ? null : <p className="small muted">{APP_NAME}は、個人が作成した非公式の学習支援サイトです。各試験の実施団体とは関係がありません。問題と要点はオリジナルで、合格を保証するものではありません。</p>}
     </div>
   );
 }

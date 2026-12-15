@@ -1,5 +1,5 @@
 /** 確認テスト・今日の復習・補強ドリル */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { course, qualification } from '../content/index.ts';
 import { decideCheckFinish, finishedLate, type CheckFinish, type CheckResultView } from '../engine/checkView.ts';
 import { formatJa, type DateStr } from '../engine/dates.ts';
@@ -27,6 +27,9 @@ function Score({ correct, total }: { correct: number; total: number }) {
 }
 
 /* ---------- 確認テスト ---------- */
+
+/** 「新しいテストを始める」のボタンを、出してから効かせるまでの時間（ミリ秒） */
+const GATE_DELAY_MS = 600;
 
 export function CheckPage({ id }: { id: string }) {
   // テストは、履歴の項目ごとに 1 つ。「戻る」「進む」で別の項目へ移ったら、その項目のテストで作り直す（key）
@@ -104,6 +107,24 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   const unit = course.units.get(id);
   const [start] = useState(() => openCheck(entry, id, today));
   const [done, setDone] = useState(start.done ?? null);
+  // 受けている途中で記録が変わったために作り直したテストは、1 問目をすぐには出さない（知らせと、「新しいテストを始める」のボタンを出す）。
+  // 気づくのは、前のテストの選択肢か「結果を見る」を押したときなので、続けて押した 2 回目を、新しいテストの答えにしないため
+  const [waiting, setWaiting] = useState(changed);
+  // ボタンは、出してから少しの間は効かせない（見た目も、押せない形にする）。押していた所の下にボタンが来ることがあるので、
+  // 続けて押した 2 回目がボタンに当たっても、知らせを読まないうちに新しいテストを始めないため。
+  // 知らせには、出したときにフォーカスを移す（押していた選択肢が無くなるので。読み上げと、キーボードの次の移動先のため）
+  const [armed, setArmed] = useState(false);
+  const gateNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!waiting) return;
+    gateNotice.current?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => setArmed(true), GATE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+  // 途中だったテストを終わりにした知らせは、1 回だけ出す（覚えてあった古いテストは、ここで忘れる。再読み込みのたびには出さない）
+  useEffect(() => {
+    if (start.dropped) checkSessions.clear(entry);
+  }, [start, entry]);
   // いまの答えと、見ている問題の番号。答えたとき・進んだとき・終えたときに、履歴の項目ごとの置き場所へ書く（store/checkSession.ts）
   const session = useRef({ answers: start.initial?.answers ?? [], index: start.initial?.index ?? 0 });
   const finished = useRef(false);
@@ -135,29 +156,56 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
     );
   }
 
+  // 見出しと知らせ。ボタンを出している間も、新しいテストを始めたあとも、同じものを同じ場所に出す。
+  // ボタンを押したあとは、ボタンのあった所に、問題の番号と問題文が来る（選択肢は、その下）。
+  // 知らせを消すと、選択肢がボタンのあった所まで上がってきて、続けて押した 2 回目が、新しいテストの答えになる
+  const head = (
+    <div className="stack">
+      <div>
+        <p className="eyebrow">確認テスト</p>
+        <h1 className="page-title">{unit.title}</h1>
+      </div>
+      {changed ? (
+        <p className="notice" tabIndex={-1} ref={gateNotice}>
+          進み具合の記録が変わったので、受けていたテストは終わりにしました（別のタブで、記録を消したか、バックアップから戻したためです）。
+        </p>
+      ) : start.dropped ? (
+        <p className="notice">
+          {start.dropped.reason === 'day'
+            ? `${formatJa(start.dropped.day)}に途中だったテストは、終わりにしました（答えた問題は、記録に入っています）。新しいテストを始めます。`
+            : '途中だったテストは、続きから始められないので、終わりにしました（進み具合の記録か、教材が変わったためです）。新しいテストを始めます。'}
+        </p>
+      ) : null}
+    </div>
+  );
+
+  if (!done && waiting) {
+    return (
+      <div className="stack stack--lg">
+        {head}
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          aria-disabled={!armed}
+          onClick={() => {
+            if (armed) setWaiting(false);
+          }}
+        >
+          新しいテストを始める
+        </button>
+      </div>
+    );
+  }
+
   if (!done) {
     return (
       <QuizRunner
         items={start.items}
         initial={start.initial}
-        header={
-          <div className="stack">
-            <div>
-              <p className="eyebrow">確認テスト</p>
-              <h1 className="page-title">{unit.title}</h1>
-            </div>
-            {start.dropped || changed ? (
-              <p className="notice">
-                {start.dropped?.reason === 'day'
-                  ? `${formatJa(start.dropped.day)}に途中だったテストは、終わりにしました（答えた問題は、記録に入っています）。新しいテストを始めます。`
-                  : '途中だったテストは、続きから始められないので、終わりにしました（進み具合の記録か、教材が変わったためです）。新しいテストを始めます。'}
-              </p>
-            ) : null}
-          </div>
-        }
+        header={head}
         onAnswer={(index, a) => {
           // テストを始めたあとで、進み具合の記録が消された・戻された（別のタブで。このページは開いたまま）:
-          // ここまでの答えは、いまの記録に無い。このテストは続けずに、知らせを出して新しいテストを始める
+          // このテストの答えは、いまの記録のものとしては使えない。この答えは記録せず、テストも続けない（知らせとボタンを出す）
           if (recordEpochs.get(qualification.id) !== start.epoch) {
             onChanged();
             return;
@@ -203,7 +251,7 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   // 間違えた問題（教材が新しくなって無くなった問題は、出さない）。もう終えてあったテストの結果（複製したタブ）では出さない:
   // 記録にあるのは、はじめに終えたタブの点数で、このタブの答えは、それと違うことがある
   const missed = view.repeated ? [] : done.answers.filter((a) => !isCorrect(course, a)).flatMap((a) => lookup(course, a.questionId)?.question ?? []);
-  const repeatedNote = view.repeated ? <p className="small muted">このテストは、別のタブで終えてあります。そのときの結果を出しています。</p> : null;
+  const repeatedNote = view.repeated ? <p className="small muted">このテストは、もう終えてあります（別のタブなどで）。そのときの結果を出しています。</p> : null;
   const missedList =
     missed.length > 0 ? (
       <div>
@@ -222,9 +270,10 @@ function CheckRun({ id, entry, changed, onRetry, onChanged }: { id: string; entr
   // 答えた日の次の日からなので、「明日」とは書かない
   const late = finishedLate(start.day, view);
 
-  // 前の日に終えたテストの結果（「戻る」などで開いた）と、答えがいまの進み具合に入っていないテストの結果（別のタブで記録を消した・戻したあと）:
-  // その日の結果だけを見せる。次にやることは、いまの状態に合う単元のページに任せる
-  if (view.doneOn !== today || done.stale) {
+  // 前の日に終えたテストの結果（「戻る」などで開いた）と、答えがいまの進み具合に入っていないテストの結果（別のタブで記録を消した・戻したあと。
+  // 結果の画面を開いたままのときは、記録の代で気づく）: その日の結果だけを見せる。次にやることは、いまの状態に合う単元のページに任せる
+  const stale = done.stale || recordEpochs.get(qualification.id) !== start.epoch;
+  if (view.doneOn !== today || stale) {
     return (
       <div className="stack stack--lg">
         <div>

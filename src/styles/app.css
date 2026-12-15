@@ -503,6 +503,11 @@ body::before {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* まだ押せないボタン（フォーカスは受ける。確認テストの「新しいテストを始める」を、出してすぐの間） */
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .linklike {
   background: none;
   border: none;
