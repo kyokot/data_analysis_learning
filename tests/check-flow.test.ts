@@ -3,7 +3,7 @@
  * 模試の「選ばなかった問題」の数え方、1 回だけの知らせ、時計の書き方。
  */
 import { describe, expect, it } from 'vitest';
-import { checkResultView, decideCheckFinish, finishedLate, repeatedCheckView } from '../src/engine/checkView.ts';
+import { answersRecorded, checkResultView, decideCheckAnswer, decideCheckFinish, finishedLate, repeatedCheckView } from '../src/engine/checkView.ts';
 import { addDays, toDateStr } from '../src/engine/dates.ts';
 import { emptyProgress, isCheckId, newCheckId, RULES, unitProgress, type Course, type Progress } from '../src/engine/model.ts';
 import { answerMock, checkNeed, completeCheck, completeConfirm, failStreak, finishCheck, finishMock, isFinishedCheck, recordAnswer, recordCheckAnswer, startMock, updateSettings, type Answer } from '../src/engine/progress.ts';
@@ -795,7 +795,7 @@ describe('「結果を見る」を押したときの決め方（decideCheckFinis
     const p = start();
     const answers = answersFor(course, p, 'a1', 2);
     const before = recorded(p, 'a1', answers, D0);
-    const d = decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 0 }, now(D0));
+    const d = decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0));
     const outcome = finishCheck(course, before, 'a1', answers, D0, 't-1');
     expect(d).toEqual({ kind: 'finished', view: checkResultView(course, before, 'a1', outcome, D0), progress: outcome.progress });
     if (d.kind !== 'finished') throw new Error('unreachable');
@@ -803,7 +803,7 @@ describe('「結果を見る」を押したときの決め方（decideCheckFinis
     expect(d.view).toMatchObject({ kind: 'retry', twice: false, doneOn: D0 });
     // 次の日に受けた別のテスト: 終えた日は、その日（前のテストの日ではない）
     const next = answersFor(course, d.progress, 'a1', 0, 5, D1);
-    const d2 = decideCheckFinish(course, recorded(d.progress, 'a1', next, D1), 'a1', next, { id: 't-2', epoch: 0 }, now(D1));
+    const d2 = decideCheckFinish(course, recorded(d.progress, 'a1', next, D1), 'a1', next, { id: 't-2', epoch: 0, day: D1 }, now(D1));
     if (d2.kind !== 'finished') throw new Error('unreachable');
     expect(unitProgress(d2.progress, 'a1')).toMatchObject({ attempts: 2, status: 'passed', passedOn: D1, lastCheck: { id: 't-2', date: D1, correct: 5 } });
     expect(d2.view).toMatchObject({ kind: 'passed', doneOn: D1 });
@@ -811,28 +811,28 @@ describe('「結果を見る」を押したときの決め方（decideCheckFinis
   it('複製したタブ: 同じ番号のテストを、もう終えてあれば、記録は変えずに、記録にある結果を見せる', () => {
     const p = start();
     const answers = answersFor(course, p, 'a1', 2);
-    const first = decideCheckFinish(course, recorded(p, 'a1', answers, D0), 'a1', answers, { id: 't-1', epoch: 0 }, now(D0));
+    const first = decideCheckFinish(course, recorded(p, 'a1', answers, D0), 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0));
     if (first.kind !== 'finished') throw new Error('unreachable');
     // 同じ日に、もう一方のタブで押した
-    const again = decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0 }, now(D0));
+    const again = decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0));
     expect(again).toEqual({ kind: 'repeated', view: { correct: 3, total: 5, need: 4, passed: false, kind: 'retry', twice: false, doneOn: D0, repeated: true } });
     // はじめに終えたときの結果には、この印は付かない（間違えた問題の一覧を出す）
     expect(first.view).not.toHaveProperty('repeated');
     // 次の日に押しても同じ（終えた日は、はじめに終えた日のまま）
-    expect(decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0 }, now(D1))).toEqual(again);
+    expect(decideCheckFinish(course, first.progress, 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D1))).toEqual(again);
     // 合格したテストでも同じ
     const good = answersFor(course, p, 'a2', 0);
-    const passed = decideCheckFinish(course, recorded(p, 'a2', good, D0), 'a2', good, { id: 't-7', epoch: 0 }, now(D0));
+    const passed = decideCheckFinish(course, recorded(p, 'a2', good, D0), 'a2', good, { id: 't-7', epoch: 0, day: D0 }, now(D0));
     if (passed.kind !== 'finished') throw new Error('unreachable');
-    expect(decideCheckFinish(course, passed.progress, 'a2', good, { id: 't-7', epoch: 0 }, now(D0))).toMatchObject({ kind: 'repeated', view: { passed: true, kind: 'passed', twice: false } });
+    expect(decideCheckFinish(course, passed.progress, 'a2', good, { id: 't-7', epoch: 0, day: D0 }, now(D0))).toMatchObject({ kind: 'repeated', view: { passed: true, kind: 'passed', twice: false } });
   });
   it('別々に開いた 2 つのテストは、問題の並びと正解数が同じでも、別のテストとして数える', () => {
     const p = start();
     // 2 つのタブが、答える前に同じ単元を開いた: 同じ問題が、同じ順に出ることがある
     const answers = answersFor(course, p, 'a1', 2);
-    const first = decideCheckFinish(course, recorded(p, 'a1', answers, D0), 'a1', answers, { id: 't-1', epoch: 0 }, now(D0));
+    const first = decideCheckFinish(course, recorded(p, 'a1', answers, D0), 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0));
     if (first.kind !== 'finished') throw new Error('unreachable');
-    const second = decideCheckFinish(course, recorded(first.progress, 'a1', answers, D0), 'a1', answers, { id: 't-2', epoch: 0 }, now(D0));
+    const second = decideCheckFinish(course, recorded(first.progress, 'a1', answers, D0), 'a1', answers, { id: 't-2', epoch: 0, day: D0 }, now(D0));
     expect(second).toMatchObject({ kind: 'finished', view: { kind: 'retry', twice: true } });
     if (second.kind !== 'finished') throw new Error('unreachable');
     expect(unitProgress(second.progress, 'a1')).toMatchObject({ attempts: 2, lastCheck: { id: 't-2' } });
@@ -841,13 +841,63 @@ describe('「結果を見る」を押したときの決め方（decideCheckFinis
     const p = start();
     const answers = answersFor(course, p, 'a1', 0);
     const before = recorded(p, 'a1', answers, D0);
-    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 0 }, now(D0, 1))).toEqual({ kind: 'changed' });
-    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 2 }, now(D0, 1))).toEqual({ kind: 'changed' });
+    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0, 1))).toEqual({ kind: 'changed' });
+    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 2, day: D0 }, now(D0, 1))).toEqual({ kind: 'changed' });
     // 同じ番号のテストを終えた記録があっても、代が違えば「変わった」が先
     const done = finishCheck(course, before, 'a1', answers, D0, 't-1').progress;
-    expect(decideCheckFinish(course, done, 'a1', answers, { id: 't-1', epoch: 0 }, now(D0, 1))).toEqual({ kind: 'changed' });
+    expect(decideCheckFinish(course, done, 'a1', answers, { id: 't-1', epoch: 0, day: D0 }, now(D0, 1))).toEqual({ kind: 'changed' });
     // 代が同じなら終える
-    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 1 }, now(D0, 1))).toMatchObject({ kind: 'finished', view: { passed: true } });
+    expect(decideCheckFinish(course, before, 'a1', answers, { id: 't-1', epoch: 1, day: D0 }, now(D0, 1))).toMatchObject({ kind: 'finished', view: { passed: true } });
+  });
+  it('答えが記録に無いテストは終えない（記録の代を保存できないブラウザで、別のタブが記録を消した・戻したとき）', () => {
+    const p = start();
+    const answers = answersFor(course, p, 'a1', 0);
+    const before = recorded(p, 'a1', answers, D0);
+    const test = { id: 't-1', epoch: 0, day: D0 };
+    // 記録が、答える前のものに置き換わった（代は同じまま）
+    expect(decideCheckFinish(course, p, 'a1', answers, test, now(D0))).toEqual({ kind: 'changed' });
+    // 1 問だけ記録に無い
+    expect(decideCheckFinish(course, recorded(p, 'a1', answers.slice(1), D0), 'a1', answers, test, now(D0))).toEqual({ kind: 'changed' });
+    // 記録にあるのは、テストを始める前の日の答えだけ（このテストの答えではない）
+    expect(decideCheckFinish(course, before, 'a1', answers, { ...test, day: D1 }, now(D1))).toEqual({ kind: 'changed' });
+    // 全部に答えてから、次の日に終える（答えた日は、始めた日）: 終える
+    expect(decideCheckFinish(course, before, 'a1', answers, test, now(D1))).toMatchObject({ kind: 'finished', view: { doneOn: D1 } });
+    // もう終えてあるテスト（複製したタブ）でも、答えが記録から消えていれば「変わった」が先
+    const done = finishCheck(course, before, 'a1', answers, D0, 't-1').progress;
+    const wiped: Progress = { ...done, questions: {} };
+    expect(decideCheckFinish(course, wiped, 'a1', answers, test, now(D0))).toEqual({ kind: 'changed' });
+    expect(decideCheckFinish(course, done, 'a1', answers, test, now(D0))).toMatchObject({ kind: 'repeated' });
+  });
+  it('答えたときの決め方（decideCheckAnswer）: 記録の代が違うか、ここまでの答えが記録に無ければ、記録しない', () => {
+    const p = start();
+    const answers = answersFor(course, p, 'a1', 0);
+    const test = { epoch: 3, day: D0 };
+    // 1 問目（ここまでの答えは無い）
+    expect(decideCheckAnswer(p, [], test, 3)).toBe('record');
+    // 代が違う（進んでいても、戻っていても）
+    expect(decideCheckAnswer(p, [], test, 4)).toBe('changed');
+    expect(decideCheckAnswer(p, [], test, 2)).toBe('changed');
+    // 3 問目: ここまでの 2 問が記録にある
+    const two = recorded(p, 'a1', answers.slice(0, 2), D0);
+    expect(decideCheckAnswer(two, answers.slice(0, 2), test, 3)).toBe('record');
+    expect(decideCheckAnswer(two, answers.slice(0, 2), test, 4)).toBe('changed');
+    // 記録が置き換わって、ここまでの答えが無い・1 問しか無い（代は同じ）
+    expect(decideCheckAnswer(p, answers.slice(0, 2), test, 3)).toBe('changed');
+    expect(decideCheckAnswer(recorded(p, 'a1', answers.slice(0, 1), D0), answers.slice(0, 2), test, 3)).toBe('changed');
+    // 記録にあるのが、テストを始める前の日の答えだけ
+    expect(decideCheckAnswer(two, answers.slice(0, 2), { epoch: 3, day: D1 }, 3)).toBe('changed');
+    // 始めた日より後に答え直してある分は、記録にあるものとして数える
+    expect(decideCheckAnswer(recorded(p, 'a1', answers.slice(0, 2), D1), answers.slice(0, 2), test, 3)).toBe('record');
+  });
+  it('answersRecorded: 答えた問題が、始めた日以後の答えとして記録にあるか', () => {
+    const p = start();
+    const answers = answersFor(course, p, 'a1', 0);
+    expect(answersRecorded(p, [], D0)).toBe(true);
+    expect(answersRecorded(p, answers, D0)).toBe(false);
+    const all = recorded(p, 'a1', answers, D0);
+    expect(answersRecorded(all, answers, D0)).toBe(true);
+    expect(answersRecorded(all, answers, D1)).toBe(false);
+    expect(answersRecorded(recorded(p, 'a1', answers.slice(0, 4), D0), answers, D0)).toBe(false);
   });
   it('finishedLate: 始めた日より後に終えたテストだけ', () => {
     expect(finishedLate(D0, { doneOn: D0 })).toBe(false);

@@ -59,7 +59,7 @@ export function checkResultView(course: Course, before: Progress, unitId: string
  * もう終えてあるテストの結果を、記録を変えずに見せるときの内容（複製したタブなどで、同じテストを終えようとしたとき。
  * progress.ts の isFinishedCheck）。now は、いまの進み具合（そのテストの結果が、もう入っている）。last は、その単元の直前のテスト。
  * 「2 回続けて」の案内は出さない（直前のテストは、このテスト自身なので、続けて届かなかったかどうかは、もう分からない）。
- * 終えた日は、はじめに終えた日。repeated の印を付ける（画面は、間違えた問題の一覧を出さず、別のタブで終えてあることを書く。
+ * 終えた日は、はじめに終えた日。repeated の印を付ける（画面は、間違えた問題の一覧を出さず、もう終えてあることを書く。
  * 記録にあるのは点数だけで、どの問題を間違えたかは残っていない。このタブの答えは、はじめに終えたタブの答えと違うことがある）
  */
 export function repeatedCheckView(course: Course, now: Progress, unitId: string, last: NonNullable<UnitProgress['lastCheck']>): CheckResultView {
@@ -77,24 +77,48 @@ export function repeatedCheckView(course: Course, now: Progress, unitId: string,
 
 /**
  * 「結果を見る」を押したときに、することを決める（読むだけ。進み具合は、呼び出し側が書く）。
- *  changed   テストを始めたあとで、進み具合の記録が消された・戻された（記録の代が違う。store/recordEpoch.ts）。
+ *  changed   テストを始めたあとで、進み具合の記録が消された・戻された（記録の代が違う。store/recordEpoch.ts。
+ *            代を保存できないブラウザのために、答えが記録に入っているかも確かめる）。
  *            このテストの答えは、いまの記録のものではないので、終えない（呼び出し側が、新しいテストを始める）
  *  repeated  このテストは、もう終えてある（複製したタブ）。記録は変えずに、記録にある結果を見せる
  *  finished  テストを終える。progress は、単元の状態を決めたあとの進み具合
  */
 export type CheckFinish = { kind: 'changed' } | { kind: 'repeated'; view: CheckResultView } | { kind: 'finished'; view: CheckResultView; progress: Progress };
 
+/**
+ * そのテストで答えた問題が、いまの進み具合に入っているか（その問題に最後に答えた日が、テストを始めた日以後か）。
+ * 記録の代を保存できないブラウザのための備え: 別のタブが記録を消した・戻したことを、代では知れないときでも、
+ * 答えが記録から無くなっていれば分かる（開き直すときの store/checkSession.ts の decideCheckOpening と同じ見方）
+ */
+export function answersRecorded(p: Progress, answers: Answer[], startedOn: DateStr): boolean {
+  return answers.every((a) => {
+    const last = p.questions[a.questionId]?.lastDate;
+    return last !== undefined && last >= startedOn;
+  });
+}
+
+/**
+ * テストの問題に答えたときに、することを決める（読むだけ）。earlier は、このテストで、ここまでに答えた分。
+ *  changed  テストを始めたあとで、進み具合の記録が消された・戻された（記録の代が違うか、ここまでの答えが記録に無い）。
+ *           この答えは記録しない（呼び出し側が、新しいテストを始める）
+ *  record   答えを記録する
+ */
+export function decideCheckAnswer(prev: Progress, earlier: Answer[], test: { epoch: number; day: DateStr }, nowEpoch: number): 'record' | 'changed' {
+  if (test.epoch !== nowEpoch) return 'changed';
+  return answersRecorded(prev, earlier, test.day) ? 'record' : 'changed';
+}
+
 export function decideCheckFinish(
   course: Course,
   prev: Progress,
   unitId: string,
   answers: Answer[],
-  /** このテストの番号と、始めたときの記録の代 */
-  test: { id: string; epoch: number },
+  /** このテストの番号、始めたときの記録の代、始めた日 */
+  test: { id: string; epoch: number; day: DateStr },
   /** 今日の日付と、いまの記録の代 */
   now: { today: DateStr; epoch: number },
 ): CheckFinish {
-  if (test.epoch !== now.epoch) return { kind: 'changed' };
+  if (test.epoch !== now.epoch || !answersRecorded(prev, answers, test.day)) return { kind: 'changed' };
   const last = unitProgress(prev, unitId).lastCheck;
   if (last && isFinishedCheck({ lastCheck: last }, test.id)) return { kind: 'repeated', view: repeatedCheckView(course, prev, unitId, last) };
   const outcome = finishCheck(course, prev, unitId, answers, now.today, test.id);
