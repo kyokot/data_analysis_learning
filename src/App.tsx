@@ -271,7 +271,7 @@ function App() {
 
       <footer className="footer">
         <p>
-          {qualification.appName}は非公式の学習支援サイトです。{qualification.texts.trademark}問題はオリジナルで、合格を保証するものではありません。
+          {qualification.appName}は非公式の学習支援サイトです。{qualification.texts.trademark}問題と要点はAIを使って作ったオリジナルで、専門家の監修は受けていません。合格を保証するものではありません。
           <Link to={{ name: 'about' }}>このサイトについて</Link>
         </p>
       </footer>

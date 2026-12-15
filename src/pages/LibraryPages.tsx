@@ -103,7 +103,7 @@ export function LibraryPage() {
           <li>
             <div className="step-list__body">
               <Link to={{ name: 'about' }}>このサイトについて</Link>
-              <p className="small muted">非公式である旨・問題の作り方・リンクの方針</p>
+              <p className="small muted">非公式である旨・問題の作り方（AIでの作成と、監修を受けていないこと）・リンクの方針</p>
             </div>
           </li>
         </ul>
@@ -840,13 +840,22 @@ export function AboutPage() {
               このほか、計算問題は <b className="num">{course.generators.size}</b> 種類の「類題」を、数値を変えて何問でも作れます（正答はプログラムで計算し、誤答はよくある取り違えから作ります。模試には使いません）。
             </>
           ) : null}
-          問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは架空です）。
+          問題と要点はすべてこのサイトのオリジナルで、公式問題・市販の問題集・他サイトの問題を写したものではありません（題材とデータは、実際の統計を使うと書いてある箇所を除き、架空です）。
         </p>
         <p>
           作成にはAIを使い、{texts.makingNote}
           {units > 0 ? (
             <>
-              正答を隠した別のAIによる解き直し検証は、{units}単元のうち <b className="num">{verified}</b> 単元で完了しています。
+              正答を隠した別のAIによる解き直し検証は、
+              {verified >= units ? (
+                <>
+                  全<b className="num">{units}</b>単元で完了しています。
+                </>
+              ) : (
+                <>
+                  {units}単元のうち <b className="num">{verified}</b> 単元で完了しています。
+                </>
+              )}
             </>
           ) : null}
           ただし作成と検証は同じ系統のAIなので、共通の思い込みは見逃すおそれがあり、{texts.reviewer}による監修も受けていません。誤りが残っている可能性があるので、疑問に思ったら{texts.reference}で確かめ、各問題の「誤りを報告」から知らせてください。
