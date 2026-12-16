@@ -151,17 +151,6 @@
    "loginRequired": "optional"
   },
   {
-   "id": "transparently",
-   "name": "Transparently 統計検定3級 学習講座",
-   "operator": "Transparently",
-   "url": "https://www.transparently.jp/stats3/",
-   "kind": "practice",
-   "tier": "B",
-   "description": "3級の範囲を章立ての読み物と確認問題、模擬試験で学べるとされる無料のWeb講座。",
-   "free": "free",
-   "loginRequired": "no"
-  },
-  {
    "id": "kentei-lab",
    "name": "ケンテイラボ",
    "operator": "個人運営（公開情報による）",
@@ -169,17 +158,6 @@
    "kind": "practice",
    "tier": "B",
    "description": "3級の4択問題を分野別・全問解説つきで無料公開しているとされる問題集サイト。",
-   "free": "free",
-   "loginRequired": "no"
-  },
-  {
-   "id": "statistical-jp",
-   "name": "statistical.jp",
-   "operator": "個人運営（公開情報による）",
-   "url": "https://statistical.jp/",
-   "kind": "practice",
-   "tier": "B",
-   "description": "4級の一問一答やテーマ別のまとめを公開している、4級を扱う数少ないサイト。",
    "free": "free",
    "loginRequired": "no"
   }
@@ -1895,20 +1873,6 @@
    "verifiedOn": "2026-11-27"
   },
   {
-   "id": "transparently-001",
-   "providerId": "transparently",
-   "title": "Transparently 統計検定3級 学習講座（模擬試験）",
-   "url": "https://www.transparently.jp/stats3/",
-   "type": "mock",
-   "unitIds": [],
-   "role": "supplement",
-   "focus": "3級の出題範囲を学べる講座。「教科書モード」で例題と図で体系的に読むか、「ゲームモード（流し読みレッスン）」で1話3分の短いレッスンと確認クイズを進める。",
-   "note": "当サイトでは内容を確認できていない非公式のサイトです。このページでは模擬試験は見当たらず、学習講座が中心です。",
-   "checkedOn": "2026-11-26",
-   "minutes": 30,
-   "verifiedOn": "2026-11-27"
-  },
-  {
    "id": "kentei-lab-001",
    "providerId": "kentei-lab",
    "title": "ケンテイラボ（3級の分野別問題）",
@@ -1918,20 +1882,6 @@
    "role": "practice",
    "focus": "3級の4択問題を数多く解きたいときの追加演習に。",
    "note": "当サイトでは内容を確認できていない非公式のサイトです。アクセス時に確認画面が出ることがあります。解答に疑問があるときは公式テキストで確かめてください。",
-   "checkedOn": "2026-11-26",
-   "minutes": 20,
-   "verifiedOn": "2026-11-27"
-  },
-  {
-   "id": "statistical-jp-001",
-   "providerId": "statistical-jp",
-   "title": "statistical.jp（4級の一問一答）",
-   "url": "https://statistical.jp/",
-   "type": "practice",
-   "unitIds": [],
-   "role": "practice",
-   "focus": "「統計検定4級 対策アプリ①〜⑥」（基礎・応用 各10問）で4級の追加演習ができる。代表値・分散・ヒストグラム・相関などの「まとめ」記事は復習用に。",
-   "note": "当サイトでは内容を確認できていない非公式のサイトです。ITパスポートなど統計以外の記事も混在しています。解答に疑問があるときは公式テキストで確かめてください。",
    "checkedOn": "2026-11-26",
    "minutes": 20,
    "verifiedOn": "2026-11-27"
